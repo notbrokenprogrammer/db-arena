@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DB Arena · Лаборатория транзакций PostgreSQL</title>
+    <meta
+      name="description"
+      content="Шесть интерактивных экспериментов с конкурентными транзакциями PostgreSQL. Прогноз, пошаговый журнал, SQL и проверка гипотез."
+    />
+    <link rel="icon" href="assets/logo.svg" />
+    <link rel="stylesheet" href="arena.css" />
+    <script src="data.js" defer></script>
+    <script src="tasks.js" defer></script>
+    <script src="arena.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <img src="assets/logo.svg" width="33" height="33" alt="" />DB Arena
+        </div>
+        <nav>
+          <button id="labTab" data-action="lab">
+            <i data-i="flask"></i>Лаборатория</button
+          ><button id="quizTab" data-action="quiz">
+            <i data-i="award"></i>Испытание
+          </button>
+        </nav>
+        <div class="tools">
+          <span id="connection" class="tag"></span
+          ><button
+            class="icon"
+            data-action="help"
+            aria-label="Как пользоваться"
+            title="Как пользоваться"
+          >
+            <i data-i="help"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+    <div class="frame">
+      <aside id="side"></aside>
+      <main id="main"></main>
+    </div>
+    <dialog id="dialog">
+      <div class="dialog-line">
+        <h2 id="dialogTitle"></h2>
+        <button class="icon" data-action="close" aria-label="Закрыть">
+          <i data-i="x"></i>
+        </button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript>Для работы лаборатории нужен JavaScript.</noscript>
+  </body>
+</html>

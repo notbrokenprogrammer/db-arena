@@ -1,0 +1,131 @@
+import json
+import os
+from pathlib import Path
+from uuid import uuid4
+from functools import lru_cache
+from threading import BoundedSemaphore, Lock
+
+import psycopg
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import mentor
+from .engine import experiment
+from .mentor import Experiment, Question
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "docs"
+load_dotenv(ROOT / ".env")
+app = FastAPI(title="DB Arena", docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+)
+ai_slots = BoundedSemaphore(2)
+history = {}
+history_lock = Lock()
+
+
+@app.middleware("http")
+async def restrict(request: Request, call_next):
+    if request.method == "POST":
+        if (
+            request.headers.get("x-arena") != "1"
+            or request.headers.get("content-type", "").split(";")[0]
+            != "application/json"
+        ):
+            return JSONResponse(
+                {"detail": "Ожидается запрос DB Arena"}, status_code=403
+            )
+        if (
+            not request.headers.get("content-length", "").isdigit()
+            or int(request.headers["content-length"]) > 8192
+        ):
+            return JSONResponse({"detail": "Слишком большой запрос"}, status_code=413)
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@lru_cache(maxsize=1)
+def archive():
+    return json.loads(
+        (WEB / "data.js")
+        .read_text(encoding="utf-8")
+        .split("window.ARENA = ", 1)[1]
+        .rstrip(";\n")
+    )["records"]
+
+
+@app.get("/api/status")
+def status():
+    return {
+        "app": "db-arena",
+        "live": bool(os.getenv("ARENA_DSN")),
+        "ai": mentor.configured(),
+    }
+
+
+@app.post("/api/run")
+def execute(spec: Experiment):
+    dsn = os.getenv("ARENA_DSN")
+    if dsn:
+        try:
+            run = experiment(dsn, spec.case, spec.variant, spec.order)
+        except (psycopg.Error, ValueError, TimeoutError, RuntimeError) as exc:
+            raise HTTPException(
+                503, "Учебная база недоступна. Проверьте ARENA_DSN и имя db_arena."
+            ) from exc
+    else:
+        run = archive()[f"{spec.case}/{spec.variant}/{spec.order}"]
+    result = {**run, "run_id": uuid4().hex, "live": bool(dsn)}
+    with history_lock:
+        history[result["run_id"]] = result
+        if len(history) > 200:
+            history.pop(next(iter(history)), None)
+    return result
+
+
+def with_ai(fn):
+    if not mentor.configured():
+        raise HTTPException(503, "Qwen не настроен")
+    if not ai_slots.acquire(blocking=False):
+        raise HTTPException(429, "Оба места заняты")
+    try:
+        return fn()
+    except Exception as exc:
+        raise HTTPException(502, "Наставник временно недоступен") from exc
+    finally:
+        ai_slots.release()
+
+
+@app.post("/api/coach")
+def coach(q: Question):
+    run = history.get(q.run_id)
+    if q.run_id and (
+        not run or any(run[k] != getattr(q, k) for k in ("case", "variant", "order"))
+    ):
+        raise HTTPException(409, "Нужен новый запуск")
+    return with_ai(lambda: mentor.guide(q, run, execute))
+
+
+@app.post("/api/challenge/{index}")
+def challenge(index: int):
+    tasks = json.loads(
+        (WEB / "tasks.js")
+        .read_text(encoding="utf-8")
+        .split("window.TASKS = ", 1)[1]
+        .rstrip(";\n")
+    )
+    if not 0 <= index < len(tasks):
+        raise HTTPException(404)
+    return with_ai(lambda: mentor.generate(tasks[index], execute))
+
+
+app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

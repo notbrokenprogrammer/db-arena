@@ -1,0 +1,6 @@
+*
+!arena
+!docs
+!requirements.txt
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: db_arena
+      POSTGRES_USER: arena
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "listen_addresses=", "-c", "unix_socket_directories=/var/run/postgresql"]
+    network_mode: none
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - pg_socket:/var/run/postgresql
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U lab_runner -d db_arena -c 'SELECT 1'"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  app:
+    build: .
+    environment:
+      ARENA_DSN: host=/var/run/postgresql user=lab_runner dbname=db_arena
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
+      QWEN_MODEL: ${QWEN_MODEL:-qwen3.8-flash}
+    ports: ["127.0.0.1:${ARENA_PORT:-8000}:8000"]
+    volumes:
+      - pg_socket:/var/run/postgresql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  pg_socket:
