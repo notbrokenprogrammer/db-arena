@@ -38,6 +38,7 @@ def connection():
         CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY, display TEXT, salt BLOB, verifier BLOB, engine TEXT);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, login TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS ai_usage(day INTEGER, login TEXT, hits INTEGER, PRIMARY KEY(day,login));
+        CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, creator TEXT, state TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS progress(login TEXT, engine TEXT, lesson TEXT, PRIMARY KEY(login, engine,lesson));
         """)
         yield db

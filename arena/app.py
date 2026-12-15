@@ -1,8 +1,9 @@
-import json
+import hashlib
+import base64
+import re
 import os
 from pathlib import Path
-from uuid import uuid4
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore
 
 import httpx
 import psycopg
@@ -12,20 +13,31 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import mentor, practice, engines, accounts
-from .engine import experiment
-from .mentor import Experiment, Question
+from . import mentor, practice, engines, accounts, rooms
+
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB = ROOT / "docs"
+WEB = ROOT / "web/out"
+
+
+# Only allow the inline bootstrap generated in the trusted static Next.js build.
+def script_hashes():
+    page = (WEB / "index.html").read_bytes()
+    hashes = [
+        "'sha256-" + base64.b64encode(hashlib.sha256(script).digest()).decode() + "'"
+        for script in re.findall(rb"<script[^>]*>(.*?)</script>", page, re.S)
+        if script
+    ]
+    return " ".join(hashes)
+
+
+SCRIPT_HASHES = script_hashes()
 load_dotenv(ROOT / ".env")
 app = FastAPI(title="DB Arena", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
 )
 ai_slots = BoundedSemaphore(2)
-history = {}
-history_lock = Lock()
 
 
 @app.middleware("http")
@@ -46,10 +58,14 @@ async def restrict(request: Request, call_next):
             return JSONResponse({"detail": "Слишком большой запрос"}, status_code=413)
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'"
+        f"default-src 'self'; script-src 'self' {SCRIPT_HASHES}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = (
+        "public, max-age=31536000, immutable"
+        if request.url.path.startswith("/_next/static/") and response.status_code == 200
+        else "no-store"
+    )
     return response
 
 
@@ -62,7 +78,7 @@ def database_ready():
             return (
                 db.info.dbname == "db_arena"
                 and db.execute(
-                    "SELECT has_database_privilege(current_database(), 'CREATE')"
+                    "SELECT has_database_privilege(current_database(), 'TEMPORARY')"
                 ).fetchone()[0]
             )
     except (psycopg.Error, ValueError):
@@ -77,25 +93,6 @@ def status(request: Request):
             state["ai"] = bool(accounts.identify(db, request))
         state["ai_daily"] = accounts.USER_DAILY
     return state
-
-
-@app.post("/api/run")
-def execute(spec: Experiment):
-    dsn = os.getenv("ARENA_DSN")
-    if not dsn:
-        raise HTTPException(503, "Для экспериментов настройте ARENA_DSN")
-    try:
-        run = experiment(dsn, spec.case, spec.variant, spec.order)
-    except (psycopg.Error, ValueError, TimeoutError, RuntimeError) as exc:
-        raise HTTPException(
-            503, "Учебная база недоступна. Проверьте ARENA_DSN и имя db_arena."
-        ) from exc
-    result = {**run, "run_id": uuid4().hex, "live": True}
-    with history_lock:
-        history[result["run_id"]] = result
-        if len(history) > 200:
-            history.pop(next(iter(history)), None)
-    return result
 
 
 def with_ai(request, fn):
@@ -117,37 +114,14 @@ def with_ai(request, fn):
         ai_slots.release()
 
 
-@app.post("/api/coach")
-def coach(q: Question, request: Request):
-    run = history.get(q.run_id)
-    if q.run_id and (
-        not run or any(run[k] != getattr(q, k) for k in ("case", "variant", "order"))
-    ):
-        raise HTTPException(409, "Нужен новый запуск")
-    return with_ai(request, lambda: mentor.guide(q, run, execute))
-
-
-@app.post("/api/challenge/{index}")
-def challenge(index: int, request: Request):
-    tasks = json.loads(
-        (WEB / "tasks.js")
-        .read_text(encoding="utf-8")
-        .split("window.TASKS = ", 1)[1]
-        .rstrip(";\n")
-    )
-    if not 0 <= index < len(tasks):
-        raise HTTPException(404)
-    if not database_ready():
-        raise HTTPException(503, "Учебная база недоступна")
-    return with_ai(request, lambda: mentor.generate(tasks[index], execute))
-
-
+@app.get("/practice.html")
 @app.get("/")
 def home():
-    return FileResponse(WEB / "practice.html")
+    return FileResponse(WEB / "index.html")
 
 
 app.include_router(accounts.router)
+app.include_router(rooms.router)
 
 practice_slots = BoundedSemaphore(4)
 
@@ -163,6 +137,18 @@ def practice_run(q: practice.Attempt, request: Request):
         return result
     finally:
         practice_slots.release()
+
+
+@app.get("/api/practice/solution/{lesson}")
+def solution(lesson: practice.SqlKey, engine: engines.Engine):
+    # Preview the bundled answer without recording it as a learner submission.
+    attempt = practice.Attempt(lesson=lesson, engine=engine, query="")
+    attempt.query = practice.lesson_for(attempt)["solution"]
+    with practice_slots:
+        result = practice.check(attempt)
+    if not result["ok"]:
+        raise HTTPException(503, "Не удалось проверить пример.")
+    return {"columns": result["columns"], "rows": result["rows"]}
 
 
 @app.post("/api/practice/quiz")

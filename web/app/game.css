@@ -1,0 +1,646 @@
+.gamesWrap {
+  max-width: 1120px;
+  padding: 32px 0 64px;
+}
+.gameHero {
+  position: relative;
+  overflow: hidden;
+  padding: 38px 34% 38px 38px;
+  color: white;
+  background:
+    radial-gradient(ellipse at 87% 88%, #9167fb, transparent 58%),
+    linear-gradient(112deg, #242054, #4332a8 62%, #5943e4);
+  margin-bottom: 22px;
+  border: none;
+  isolation: isolate;
+}
+.gameHero:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(#fff1 1px, transparent 1px),
+    linear-gradient(90deg, #fff1 1px, transparent 1px);
+  background-size: 35px 35px;
+  mask-image: linear-gradient(100deg, transparent 0%, black);
+}
+.gameHero h1 {
+  font-size: clamp(35px, 3.8vw, 57px);
+  margin: 10px 0 14px;
+  overflow-wrap: anywhere;
+}
+.gameHero .eyebrow {
+  color: #90f6e2;
+}
+.gameHero p {
+  max-width: 625px;
+  color: #eeecff;
+  font-size: 16px;
+}
+.cup {
+  position: absolute;
+  height: 92%;
+  width: 32%;
+  right: 3%;
+  top: 5%;
+}
+.gameCols {
+  grid-template-columns: 1.15fr 1fr;
+}
+.gameCols .panel,
+.lobby,
+.board {
+  padding: 27px;
+}
+.segments {
+  border: 0;
+  margin: 20px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+.segments legend {
+  font-weight: 730;
+  font-size: 14px;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.segments div,
+.dual {
+  display: flex;
+  gap: 7px;
+}
+.segments button {
+  font-size: 14px;
+  padding: 10px 4px;
+  flex: 1;
+  background: #f6f7fc;
+  color: #526282;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.segments button[aria-pressed="true"] {
+  color: #4d3bdd;
+  border-color: #8578ff;
+  background: var(--soft);
+}
+.segments button:hover {
+  border-color: var(--accent);
+}
+.dual {
+  gap: 20px;
+}
+.dual fieldset {
+  flex: 1;
+}
+.full {
+  width: 100%;
+  margin-top: 22px;
+}
+.join input {
+  display: block;
+  width: 100%;
+  text-align: center;
+  margin-top: 24px;
+  padding: 15px 8px;
+  font: 680 23px var(--mono);
+  letter-spacing: 6px;
+  border-radius: 12px;
+  border: 1px solid #d5daeb;
+}
+.join input::placeholder {
+  color: #a7afc7;
+}
+.join.invited {
+  grid-column: 1;
+  grid-row: 1;
+  border-color: #9187ef;
+}
+.join small,
+.board > small {
+  margin-top: 20px;
+}
+.setup small {
+  margin-top: 8px;
+}
+.matchbar {
+  padding: 0 0 20px;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.matchbar a {
+  color: var(--accent);
+}
+.matchbar span {
+  color: var(--muted);
+}
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #e8e5ff;
+  color: #4f40d8;
+  padding: 8px 13px;
+  border-radius: 11px;
+  font: 700 19px var(--mono);
+  margin-left: auto;
+}
+.clock.low {
+  background: #ffdfdb;
+  color: #a02519;
+}
+.columns.match {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+.prompt h2,
+.lobby h1 {
+  margin-top: 10px;
+}
+.prompt small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  color: var(--green);
+}
+.board h2 {
+  margin-bottom: 16px;
+}
+.board h2 small {
+  margin-left: auto;
+}
+.player {
+  padding: 13px;
+  border-radius: 12px;
+  margin-top: 5px;
+}
+.player > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.place {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  font-weight: 730;
+  color: #66748f;
+}
+.place svg {
+  color: #cf7612;
+  fill: #ffd76b;
+}
+.self {
+  background: var(--soft);
+  color: var(--accent);
+}
+.player .meter {
+  height: 5px;
+  background: #dfe1f2;
+  margin-top: 5px;
+}
+.player b {
+  font: 650 15px var(--mono);
+}
+.lobby .invite {
+  border: 1px dashed #bbb4f3;
+  background: #f3f2ff;
+  padding: 22px;
+  margin: 20px 0;
+  border-radius: 14px;
+  flex-wrap: wrap;
+}
+.invite strong {
+  font: 720 clamp(24px, 2.4vw, 36px) var(--mono);
+  color: #4d3ad3;
+  letter-spacing: 5px;
+}
+.recent,
+.gamesWrap .notice {
+  margin-bottom: 18px;
+}
+.finish h1 {
+  font-size: clamp(28px, 2.7vw, 42px);
+}
+.finish {
+  margin: 0;
+  padding: 24px 33% 24px 25px;
+}
+.finish a {
+  color: var(--ink);
+  margin-top: 15px;
+}
+@media (max-width: 1210px) {
+  .wrap {
+    width: 96%;
+  }
+  nav {
+    gap: 14px;
+  }
+  nav a {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .tools {
+    gap: 7px;
+  }
+  #profile span {
+    max-width: 80px;
+  }
+  .shell {
+    grid-template-columns: 228px minmax(0, 1fr);
+    gap: 17px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .data {
+    padding-top: 0;
+  }
+  .columns {
+    gap: 14px;
+  }
+  .brief {
+    padding: 20px 150px 20px 22px;
+  }
+  .brief img {
+    width: 140px;
+  }
+  .actions {
+    gap: 12px;
+    padding: 10px 14px 14px;
+  }
+  .editor button {
+    font-size: 13px;
+  }
+  #run {
+    padding: 11px;
+  }
+  .tabs {
+    gap: 12px;
+  }
+  .editorTitle {
+    padding: 13px 15px;
+  }
+  th,
+  td {
+    padding: 7px 8px;
+  }
+  .surface pre,
+  .surface textarea {
+    font-size: 14px;
+  }
+}
+@media (max-width: 1060px) {
+  nav a svg {
+    display: none;
+  }
+  .brand {
+    font-size: 21px;
+  }
+  .brand img {
+    width: 31px;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  .editorTitle span {
+    display: none;
+  }
+  .lessonList a {
+    font-size: 13px;
+  }
+  .shell {
+    grid-template-columns: 206px minmax(0, 1fr);
+  }
+  .studyLinks {
+    font-size: 13px;
+  }
+  .studyLinks svg,
+  .actions button svg {
+    display: none;
+  }
+}
+@media (max-width: 940px) {
+  .wrap {
+    width: 94%;
+  }
+  .top {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    gap: 10px;
+  }
+  nav {
+    width: 100%;
+    order: 4;
+    justify-content: space-between;
+    height: 42px;
+  }
+  nav a svg {
+    display: block;
+  }
+  .mobileMenu {
+    display: flex;
+    justify-content: flex-start;
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 11px 14px;
+    border-radius: 13px;
+    width: 100%;
+    margin-bottom: 14px;
+    font-size: 14px;
+  }
+  .mobileMenu small {
+    margin-left: auto;
+  }
+  .mobileMenu svg {
+    color: var(--accent);
+  }
+  .shell {
+    display: block;
+    padding-top: 18px;
+  }
+  aside {
+    display: none;
+  }
+  .lessonList a {
+    font-size: 15px;
+  }
+  .gamesWrap {
+    padding-top: 18px;
+  }
+  .gameHero {
+    padding: 27px 32% 27px 26px;
+  }
+  .gameCols .panel,
+  .lobby,
+  .board {
+    padding: 18px;
+  }
+}
+@media (max-width: 760px) {
+  .columns,
+  .columns.solution,
+  .columns.tutoring,
+  .columns.match {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wrap {
+    width: calc(100% - 28px);
+  }
+  .top nav a svg {
+    display: none;
+  }
+  nav {
+    gap: 8px;
+  }
+  nav a {
+    font-size: clamp(11px, 3.1vw, 14px);
+  }
+  .brief {
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+  .brief img {
+    width: 74px;
+    height: 74px;
+    right: 4px;
+    top: 3px;
+  }
+  .brief h1 {
+    font-size: 26px;
+    margin: 7px 42px 12px 0;
+  }
+  .brief .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.7px;
+    margin-right: 56px;
+  }
+  .brief p {
+    font-size: 15px;
+  }
+  .jump {
+    display: flex;
+    font-size: 13px;
+    color: var(--accent);
+    margin-top: 8px;
+  }
+  .brand {
+    font-size: 19px;
+    gap: 5px;
+  }
+  .brand img {
+    width: 28px;
+  }
+  #engine {
+    font-size: 12px;
+    padding: 8px 18px 8px 20px;
+  }
+  .picker svg {
+    right: 4px;
+    width: 13px;
+  }
+  .picker .dot {
+    width: 6px;
+    height: 6px;
+    left: 8px;
+  }
+  #profile {
+    font-size: 12px;
+    padding: 9px;
+  }
+  #profile svg {
+    display: none;
+  }
+  .help {
+    padding: 0;
+  }
+  .tools {
+    gap: 9px;
+  }
+  .panel,
+  .editor,
+  .brief,
+  .gameHero {
+    border-radius: 16px;
+  }
+  .surface pre,
+  .surface textarea {
+    font-size: 16px;
+    padding-left: 40px;
+  }
+  #numbers {
+    padding-left: 12px;
+    width: 34px;
+  }
+  .vstack {
+    gap: 14px;
+  }
+  .gameHero {
+    padding: 20px;
+  }
+  .gameHero h1 {
+    font-size: 29px;
+    margin-right: 65px;
+  }
+  .gameHero p {
+    font-size: 14px;
+  }
+  .cup {
+    width: 90px;
+    top: 0;
+    right: 2px;
+    height: 90px;
+  }
+  .gameCols .panel {
+    padding: 18px;
+  }
+  .join.invited {
+    order: -1;
+  }
+  .join input {
+    font-size: 19px;
+  }
+  .chatCard {
+    position: static;
+  }
+  .tutoring .chatCard {
+    order: -1;
+  }
+  .chat {
+    min-height: 0;
+  }
+  .segments button {
+    font-size: 13px;
+  }
+  .matchbar {
+    font-size: 13px;
+    gap: 10px;
+  }
+  .lobby .invite {
+    padding: 14px;
+  }
+  .dual {
+    gap: 14px;
+  }
+  #ask input,
+  .search input {
+    font-size: 16px;
+  }
+  .modal {
+    padding: 17px;
+  }
+}
+@media (max-width: 450px) {
+  #profile span {
+    max-width: 54px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .help svg {
+    width: 18px;
+  }
+  .top {
+    gap: 6px;
+  }
+}
+@media (max-width: 388px) {
+  .help {
+    display: none;
+  }
+  .top {
+    gap: 4px;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  .brand img {
+    width: 24px;
+  }
+  #profile span {
+    max-width: 43px;
+  }
+  #profile {
+    padding: 7px 5px;
+  }
+  nav {
+    gap: 4px;
+  }
+  nav a {
+    font-size: 10.5px;
+  }
+  .editorTitle strong,
+  .editorTitle button {
+    font-size: 12px;
+  }
+  .actions {
+    padding: 10px;
+    gap: 7px;
+  }
+  .actions button,
+  #run {
+    font-size: 12px;
+  }
+  .dual {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .cup,
+  .brief img,
+  .confetti {
+    transform: none !important;
+  }
+  .confetti {
+    display: none;
+  }
+}
+.preview {
+  margin-top: 14px;
+}
+.preview h2 {
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+.mobileRank {
+  display: none;
+}
+@media (max-width: 760px) {
+  .matchbar .mobileRank {
+    display: block;
+    color: var(--accent);
+    font-weight: 770;
+    margin-right: 10px;
+  }
+}
+
+.gameHero.countdown {
+  padding: 36px 20px;
+  text-align: center;
+}
+.countdown .eyebrow {
+  justify-content: center;
+}
+.countdown strong {
+  display: block;
+  font: 800 clamp(52px, 7vw, 95px) var(--mono);
+  letter-spacing: -0.06em;
+  line-height: 1.55;
+}

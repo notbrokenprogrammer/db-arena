@@ -1,6 +1,9 @@
 *
 !arena
-!docs
+!web
 !requirements.txt
+web/node_modules
+web/.next
+web/out
 **/__pycache__
 **/*.pyc

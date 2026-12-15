@@ -12,14 +12,14 @@ from typing import Literal
 import psycopg
 from fastapi import HTTPException
 from pglast import ast, parse_sql, parser, scan
-from pglast.enums import JoinType, SortByDir
+from pglast.enums import JoinType, SortByDir, BoolExprType, NullTestType
 from psycopg import sql
 from pydantic import BaseModel, Field, ConfigDict
 
 from . import mentor, engines, library
 
 COURSE = json.loads(
-    (Path(__file__).resolve().parents[1] / "docs/course.json").read_text()
+    (Path(__file__).resolve().parents[1] / "web/public/course.json").read_text()
 )
 TABLES = COURSE["tables"]
 LESSONS = {item["id"]: item for item in COURSE["lessons"]}
@@ -31,50 +31,38 @@ OTHER = {
         [5, "Юра", 9, None],
         [7, "Аня", 7, 1],
         [9, "Катя", 10, 2],
+        [2, "Лиза", 8, None],
+        [10, "Саша", 7, 1],
     ],
-    "clubs": TABLES["clubs"],
+    "clubs": [
+        TABLES["clubs"][0],
+        [1, "Театр"],
+        [2, "Шахматы"],
+        [3, "Робототехника"],
+        [4, "Музыка"],
+    ],
 }
-ANSWERS = {
-    "final": "SELECT name,title FROM students LEFT JOIN clubs ON club_id=clubs.id WHERE grade=9",
-    "names": "SELECT name FROM students",
-    "filter": "SELECT name, grade FROM students WHERE grade >= 9",
-    "sort": "SELECT name, grade FROM students ORDER BY grade DESC,id",
-    "add": "SELECT * FROM clubs ORDER BY id",
-    "inner": "SELECT name,title FROM students INNER JOIN clubs ON club_id=clubs.id",
-    "left": "SELECT name,title FROM students LEFT JOIN clubs ON club_id=clubs.id",
-}
+ANSWERS = {key: item["solution"] for key, item in LESSONS.items() if "solution" in item}
+SqlKey = Literal[tuple(ANSWERS)]
+QuizKey = Literal[tuple(LESSONS.keys() - ANSWERS.keys())]
+ORDERED = {key for key, query in ANSWERS.items() if "ORDER BY" in query}
 
 
 class Attempt(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     engine: engines.Engine = "postgres"
-    lesson: Literal[
-        "names", "filter", "sort", "add", "inner", "left", "length", "label", "final"
-    ]
+    lesson: SqlKey
     query: str = Field(max_length=1000)
 
 
 class Quiz(BaseModel):
     engine: engines.Engine
-    lesson: Literal["keys", "many", "transfer"]
+    lesson: QuizKey
     choice: int = Field(ge=0, le=2, strict=True)
 
 
 class Ask(Attempt):
-    lesson: Literal[
-        "names",
-        "filter",
-        "sort",
-        "add",
-        "inner",
-        "left",
-        "length",
-        "label",
-        "keys",
-        "many",
-        "transfer",
-        "final",
-    ]
+    lesson: Literal[tuple(LESSONS)]
     message: str = Field(min_length=1, max_length=500)
     previous: str = Field(default="", max_length=600)
     choice: int | None = Field(default=None, ge=0, le=2)
@@ -243,7 +231,13 @@ def compile_query(source, lesson, engine="postgres"):
         isinstance(s, ast.SelectStmt),
         "В этой задаче нужно прочитать строки с помощью SELECT.",
     )
-    limited(s, "targetList fromClause whereClause sortClause")
+    limited(
+        s, "targetList fromClause whereClause sortClause distinctClause groupClause"
+    )
+    require(
+        not s.distinctClause or s.distinctClause == (None,),
+        "Используй DISTINCT без ON.",
+    )
     require(
         s.fromClause and len(s.fromClause) == 1,
         "Укажи таблицу после FROM. Для двух таблиц используй JOIN.",
@@ -297,7 +291,24 @@ def compile_query(source, lesson, engine="postgres"):
         )
         return ident(matches[0], name)
 
-    def condition(n):
+    def condition(n, depth=0):
+        require(depth < 5, "Раздели сложное условие на более простые части.")
+        if isinstance(n, ast.NullTest):
+            limited(n, "arg nulltesttype")
+            test = (
+                " IS NULL" if n.nulltesttype == NullTestType.IS_NULL else " IS NOT NULL"
+            )
+            return col(n.arg) + sql.SQL(test)
+        if isinstance(n, ast.BoolExpr):
+            require(
+                n.boolop in (BoolExprType.AND_EXPR, BoolExprType.OR_EXPR)
+                and len(n.args) <= 6
+            )
+            sep = " AND " if n.boolop == BoolExprType.AND_EXPR else " OR "
+            return sql.SQL("({})").format(
+                sql.SQL(sep).join(condition(part, depth + 1) for part in n.args)
+            )
+
         require(
             isinstance(n, ast.A_Expr) and n.kind == 0 and len(n.name) == 1,
             "Сравни два значения, например grade = 8.",
@@ -343,9 +354,17 @@ def compile_query(source, lesson, engine="postgres"):
             return col(a)
 
         if isinstance(n, ast.FuncCall):
-            limited(n, "funcname args")
+            limited(n, "funcname args agg_star")
             require(len(n.funcname) == 1, "Используй только имя функции.", n.location)
             fn = n.funcname[0].sval.lower()
+            if n.agg_star:
+                require(
+                    fn == "count" and not n.args, "Звёздочку можно передать в COUNT(*)."
+                )
+                return sql.SQL("COUNT(*)")
+            if fn in ("count", "min", "max", "sum"):
+                require(n.args and len(n.args) == 1, "Укажи одно поле в скобках.")
+                return sql.SQL(fn.upper() + "({})").format(col(n.args[0]))
             if fn == "char_length" and engine == "sqlite":
                 raise Issue(
                     "В SQLite для текста используй LENGTH.", n.location, "LENGTH"
@@ -368,7 +387,7 @@ def compile_query(source, lesson, engine="postgres"):
                 )
             require(
                 fn == "concat" and n.args and 2 <= len(n.args) <= 4,
-                "Для этого урока доступны функции длины текста и соединение строк.",
+                "Попробуй COUNT, MIN, MAX, SUM, LENGTH или CONCAT.",
                 n.location,
             )
             return sql.SQL("CONCAT({})").format(sql.SQL(", ").join(map(arg, n.args)))
@@ -396,9 +415,15 @@ def compile_query(source, lesson, engine="postgres"):
         if target.name:
             item += sql.SQL(" AS {}").format(ident(target.name))
         targets.append(item)
-    stmt = sql.SQL("SELECT {} FROM {}").format(sql.SQL(", ").join(targets), relation)
+    stmt = sql.SQL(
+        "SELECT DISTINCT {} FROM {}" if s.distinctClause else "SELECT {} FROM {}"
+    ).format(sql.SQL(", ").join(targets), relation)
     if s.whereClause:
         stmt += sql.SQL(" WHERE ") + condition(s.whereClause)
+    if s.groupClause:
+        stmt += sql.SQL(" GROUP BY ") + sql.SQL(", ").join(
+            col(n) for n in s.groupClause
+        )
     if s.sortClause:
         terms = []
         for term in s.sortClause:
@@ -414,7 +439,7 @@ def compile_query(source, lesson, engine="postgres"):
     return stmt, s, values
 
 
-def evaluate(cur, q, stmt, params, sample):
+def evaluate(cur, q, stmt, params, sample, puzzle=None):
     lesson = q.lesson
     engines.seed(cur, q.engine, sample)
     if params:
@@ -422,25 +447,24 @@ def evaluate(cur, q, stmt, params, sample):
     else:
         cur.execute(stmt.as_string())
     if lesson == "add":
-        cur.execute(ANSWERS[lesson])
+        cur.execute("SELECT * FROM clubs ORDER BY id")
     rows = [tuple(r) for r in cur.fetchall()]
     columns = [c[0] for c in cur.description]
-    if lesson == "add":
+    if lesson == "add" and not puzzle:
         expected = [tuple(r) for r in TABLES["clubs"][1:]] + [(4, "Кино")]
-    elif lesson == "length":
-        expected = [(r[1], len(r[1])) for r in sample["students"][1:]]
-    elif lesson == "label":
-        expected = [("Привет, " + r[1],) for r in sample["students"][1:]]
+        expected_columns = ["id", "title"]
     else:
-        cur.execute(ANSWERS[lesson])
+        # Only server-owned templates and packaged course solutions reach this call.
+        cur.execute(puzzle["sql"] if puzzle else lesson_for(q)["solution"])
         expected = [tuple(r) for r in cur.fetchall()]
-    correct = (
-        rows == expected if lesson == "sort" else Counter(rows) == Counter(expected)
-    )
+        expected_columns = [c[0] for c in cur.description]
+    ordered = puzzle["ordered"] if puzzle else lesson in ORDERED
+    correct = rows == expected if ordered else Counter(rows) == Counter(expected)
     return dict(
         columns=columns,
         rows=rows,
         expected=expected,
+        expected_columns=expected_columns,
         ok=correct,
     )
 
@@ -454,7 +478,7 @@ def explain(q, tree, result):
     key = q.lesson
     first = getattr(tree, "targetList", None)
     pos = first[0].location if first else 0
-    note = LESSONS[key]["hint"]
+    note = lesson_for(q)["hint"]
     fix = None
     if key in ("length", "label"):
         m = re.search(r"'(?:[^']|'')*'", q.query)
@@ -531,7 +555,9 @@ def explain(q, tree, result):
             pos, fix = m.start(1), "club_id"
         elif isinstance(tree.fromClause[0], ast.JoinExpr):
             pos = tree.fromClause[0].quals.location
-    if len(result["columns"]) != len(result["expected"][0]) and key != "names":
+    if key not in ("names", "add") and len(result["columns"]) != len(
+        result["expected_columns"]
+    ):
         pos, fix, note = (
             first[0].location,
             None,
@@ -545,7 +571,7 @@ def lesson_for(q):
     return entry | entry.get("variants", {}).get(q.engine, {})
 
 
-def check(q):
+def check(q, puzzle=None):
     try:
         stmt, tree, params = compile_query(q.query, q.lesson, q.engine)
     except (UnicodeError, RecursionError):
@@ -554,9 +580,13 @@ def check(q):
         return mark(q.query, e.note, e.pos, e.fix)
     try:
         with engines.sandbox(q.engine) as db:
-            result = evaluate(db, q, stmt, params, TABLES)
+            result = evaluate(db, q, stmt, params, TABLES, puzzle)
             if result["ok"] and q.lesson != "add":
-                result["ok"] = evaluate(db, q, stmt, params, OTHER)["ok"]
+                result["ok"] = evaluate(db, q, stmt, params, OTHER, puzzle)["ok"]
+                if puzzle:
+                    result["ok"] &= not puzzle["ordered"] or bool(tree.sortClause)
+                elif q.lesson in ORDERED:
+                    result["ok"] &= bool(tree.sortClause)
                 if q.lesson == "sort":
                     result["ok"] &= bool(tree.sortClause and len(tree.sortClause) >= 2)
                 if q.lesson in ("inner", "left"):
@@ -587,7 +617,7 @@ def check(q):
         if q.lesson != "add":
             return mark(
                 q.query,
-                "Проверь типы аргументов. Длину считают для текста, а класс сравнивают с числом.",
+                "Проверь типы данных и группировку. Поля рядом с COUNT должны входить в GROUP BY.",
                 getattr(tree.whereClause, "location", tree.targetList[0].location),
             )
         return mark(
@@ -599,6 +629,13 @@ def check(q):
         raise HTTPException(
             503, "Не удалось подключиться к учебной базе. Повтори попытку."
         ) from exc
+    if puzzle:
+        return {
+            "ok": result["ok"],
+            "note": "Верно!"
+            if result["ok"]
+            else "Результат отличается. Проверь столбцы, условия и порядок строк.",
+        }
     if not result["ok"] and result["rows"] == result["expected"]:
         result.update(
             mark(

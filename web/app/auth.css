@@ -1,0 +1,371 @@
+[hidden] {
+  display: none !important;
+}
+body.boot {
+  background: #12112c;
+}
+#welcome {
+  padding: 18px;
+  display: grid;
+  grid-template-columns: 1.04fr 1fr;
+  min-height: 100svh;
+  background: #fff;
+}
+.authArt {
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    #4b3baf 0%,
+    #25205c 42%,
+    #13112f 82%
+  );
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+}
+.authArt:after,
+.authArt:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.authArt:before {
+  background-image:
+    linear-gradient(#c0c3ff11 1px, transparent 1px),
+    linear-gradient(90deg, #c0c3ff11 1px, transparent 1px);
+  background-size: 50px 50px;
+  mask-image: linear-gradient(#0000, #000 30%, #000 60%, #0000);
+}
+.authArt:after {
+  background:
+    radial-gradient(ellipse at 5% 85%, #6750f94a, transparent 46%),
+    radial-gradient(ellipse at 100% 0%, #66e0f128, transparent 45%);
+}
+.authArt .brand {
+  position: absolute;
+  top: 34px;
+  left: 40px;
+  z-index: 1;
+}
+.authArt .brand:hover {
+  color: white;
+}
+.modelStage {
+  position: relative;
+  min-height: 360px;
+  flex: 1;
+  margin: 40px 0 -12px;
+  cursor: grab;
+}
+.modelStage canvas,
+.stack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.modelStage:has(canvas) .stack {
+  display: none;
+}
+.stack {
+  display: grid;
+  place-items: center;
+  transform: rotate(-12deg);
+}
+.stack i {
+  position: absolute;
+  top: 30%;
+  width: 45%;
+  max-width: 290px;
+  aspect-ratio: 2.65;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #d9e7ff, #8a69ff 70%);
+  box-shadow:
+    0 12px 0 #6455ff,
+    0 29px 0 #4844c3,
+    0 34px 0 #8eebff,
+    0 36px 80px #8e83ff80;
+  z-index: 3;
+}
+.stack i:nth-child(2) {
+  top: 44%;
+  z-index: 2;
+}
+.stack i:nth-child(3) {
+  top: 58%;
+  z-index: 1;
+}
+.artCopy {
+  padding: 0 8% clamp(34px, 7vh, 80px);
+  pointer-events: none;
+  z-index: 1;
+}
+.kicker {
+  color: #98f1df;
+  font-size: 12px;
+  letter-spacing: 1.7px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+.artCopy h1 {
+  font-size: clamp(34px, 3.55vw, 64px);
+  line-height: 1.07;
+  letter-spacing: -0.043em;
+  margin: 19px 0 16px;
+}
+.artCopy p {
+  font-size: 17px;
+  color: #d4d6ff;
+  max-width: 440px;
+  margin: 0;
+}
+.accountPanel {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+.accountBody {
+  width: min(420px, 100%);
+  min-width: 0;
+}
+.authSwitch,
+#choices,
+#examples {
+  display: flex;
+  gap: 6px;
+}
+.authSwitch {
+  background: #f1f3f9;
+  padding: 5px;
+  border-radius: 13px;
+  width: 100%;
+  margin-bottom: 34px;
+}
+.authSwitch button {
+  flex: 1;
+  justify-content: center;
+  padding: 9px 16px;
+  color: #62718b;
+  border-radius: 9px;
+}
+.authSwitch button[aria-pressed="true"] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 2px 6px #232b5220;
+}
+.accountBody h1 {
+  margin-top: 0;
+  font-size: 36px;
+}
+#subtitle {
+  margin: 0 0 26px;
+  color: #64718a;
+  max-width: 375px;
+}
+#accountForm label,
+#accountForm legend {
+  display: block;
+  color: #273455;
+  font-weight: 650;
+  font-size: 14px;
+  padding: 0 0 7px;
+}
+#accountForm input {
+  border: 1px solid #d6dcec;
+  border-radius: 11px;
+  width: 100%;
+  padding: 13px 15px;
+  margin-bottom: 19px;
+  outline: none;
+}
+#accountForm input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #5344ff15;
+}
+#accountForm input::placeholder {
+  color: #8691a9;
+}
+#accountForm #secret {
+  padding-right: 90px;
+}
+.pw {
+  position: relative;
+}
+#eye {
+  position: absolute;
+  top: 16px;
+  right: 15px;
+  color: var(--accent);
+  font-size: 13px;
+}
+#pick {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+#choices button {
+  font-size: 14px;
+  justify-content: center;
+  flex: 1;
+  border: 1px solid #dce1ec;
+  border-radius: 10px;
+  padding: 12px 6px;
+  gap: 6px;
+}
+#choices button:first-child {
+  flex: 1.3;
+}
+#choices button svg {
+  color: #7889a1;
+}
+#choices button[aria-pressed="true"],
+#examples button[aria-pressed="true"] {
+  border-color: #5b4cec;
+  color: var(--accent);
+  background: #f1efff;
+  box-shadow: inset 0 0 0 0.5px #5b4cec;
+}
+#choices button[aria-pressed="true"] svg {
+  color: inherit;
+}
+#dbInfo {
+  display: block;
+  margin: 10px 0 0;
+  min-height: 40px;
+}
+#authError {
+  font-size: 14px;
+  color: #af3022;
+}
+.primary,
+#guest {
+  width: 100%;
+  border-radius: 11px;
+  justify-content: center;
+  padding: 14px 12px;
+  float: none;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.primary {
+  color: white;
+  background: #5345eb;
+  box-shadow: 0 6px 16px #4739d920;
+  margin-top: 8px;
+}
+.primary:hover {
+  background: #4231dd;
+  color: white;
+}
+#guest {
+  color: #4b5980;
+  margin-top: 8px;
+}
+#guest:hover {
+  background: #f6f7fc;
+}
+@media (max-width: 980px) {
+  #welcome {
+    grid-template-columns: 1fr 1.15fr;
+    padding: 12px;
+  }
+  .accountPanel {
+    padding: 28px 20px;
+  }
+  .authArt .brand {
+    left: 24px;
+    top: 22px;
+  }
+  .artCopy h1 {
+    font-size: 32px;
+  }
+  .artCopy p {
+    font-size: 15px;
+  }
+}
+@media (max-width: 760px) {
+  #welcome {
+    display: block;
+    padding: 0;
+  }
+  .authArt {
+    height: clamp(195px, 28vh, 285px);
+    border-radius: 0 0 24px 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+  }
+  .authArt .brand {
+    top: 20px;
+    left: 22px;
+    font-size: 19px;
+  }
+  .authArt img {
+    width: 27px;
+  }
+  .artCopy {
+    grid-area: 1/1;
+    padding: 0 0 24px 22px;
+  }
+  .artCopy h1 {
+    font-size: clamp(21px, 4.7vw, 32px);
+    line-height: 1.14;
+    margin: 0;
+  }
+  .artCopy p,
+  .kicker {
+    display: none;
+  }
+  .modelStage {
+    grid-area: 1/2;
+    width: 124%;
+    margin: 0 0 0 -16%;
+    height: 100%;
+    min-height: 0;
+    align-self: stretch;
+  }
+  .accountPanel {
+    padding: 23px 20px;
+    display: flex;
+    justify-content: center;
+  }
+  .authSwitch {
+    margin-bottom: 20px;
+  }
+  .accountBody h1 {
+    font-size: 29px;
+  }
+  #subtitle {
+    font-size: 14px;
+    margin-bottom: 20px;
+  }
+  #choices button {
+    font-size: 13px;
+  }
+  #choices button svg {
+    width: 16px;
+  }
+  #dbInfo {
+    min-height: 0;
+  }
+}
+@media (max-width: 395px) {
+  #choices button svg {
+    display: none;
+  }
+  .accountPanel {
+    padding-inline: 15px;
+  }
+  .artCopy h1 {
+    font-size: 20px;
+  }
+  .authSwitch button {
+    font-size: 14px;
+  }
+}

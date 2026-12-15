@@ -47,7 +47,9 @@ def retrieve(lessons, q):
     cards = []
     for key, lesson in lessons.items():
         local = lesson | lesson.get("variants", {}).get(engine, {})
-        cards.append((key, local["topic"], local["rule"], TAGS[key]))
+        cards.append(
+            (key, local["topic"], local["rule"], TAGS.get(key, local["title"]))
+        )
     for key, topic, terms in [
         (
             "bytes",

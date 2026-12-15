@@ -186,13 +186,6 @@ def test_public_ai_limits(tmp_path, monkeypatch):
     assert client.get("/api/status").json()["ai"]
     assert ask() == 200
     assert ask() == 429
-    assert (
-        client.post(
-            "/api/coach",
-            json={"case": "booking", "variant": 0, "order": "ab", "message": "Как?"},
-        ).status_code
-        == 429
-    )
     signup("User2")
     assert ask() == 200
     signup("User3")
@@ -200,3 +193,25 @@ def test_public_ai_limits(tmp_path, monkeypatch):
     with accounts.connection() as db:
         db.execute("UPDATE ai_usage SET day=day-1")
     assert ask() == 200
+
+
+@pytest.mark.parametrize("key", list(practice.ANSWERS))
+def test_every_solution(engine, key):
+    attempt = practice.Attempt(lesson=key, query="", engine=engine)
+    item = practice.lesson_for(attempt)
+    attempt.query = item["solution"]
+    r = practice.check(attempt)
+    assert r["ok"], r
+    attempt.query = item["starter"]
+    assert not practice.check(attempt)["ok"], key
+
+
+def test_solution_preview_is_not_a_submission(client):
+    assert client.post(
+        "/api/account/signup", json={"name": "TestStudent", "password": "testing-only"}
+    ).is_success
+    assert client.get("/api/practice/solution/total?engine=sqlite").json()["rows"] == [
+        [5]
+    ]
+    assert client.get("/api/account").json()["progress"] == {}
+    assert client.get("/api/practice/solution/many?engine=sqlite").status_code == 422

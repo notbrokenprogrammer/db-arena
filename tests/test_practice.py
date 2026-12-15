@@ -26,8 +26,9 @@ def run(lesson, query):
 
 def test_home():
     assert "Основы SQL" in client.get("/").text
-    assert "Лаборатория" in client.get("/index.html").text
-    assert len(client.get("/course.json").json()["lessons"]) == 12
+    assert client.get("/").text == client.get("/index.html").text
+    assert client.post("/api/run", json={}).status_code in (404, 405)
+    assert len(client.get("/course.json").json()["lessons"]) == 40
 
 
 @pytest.mark.parametrize(
@@ -48,7 +49,7 @@ def test_home():
         "SELECT name FROM students WHERE grade IN (7,9)",
     ],
 )
-def test_subset(query):
+def test_subset(database, query):
     assert run("names", query)["ok"] is False
 
 
