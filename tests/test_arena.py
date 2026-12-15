@@ -148,18 +148,14 @@ def database(monkeypatch):
 def fake_ai(monkeypatch, params):
     monkeypatch.setenv("QWEN_API_KEY", "test-only")
 
-    def responses(messages, tools=False):
-        if tools:
-            return {
-                "tool_calls": [
-                    {
-                        "function": {"name": "compare_run", "arguments": params},
-                        "id": "run",
-                    }
-                ]
+    def responses(messages):
+        assert json.loads(messages[-1]["content"])["журнал"]["events"]
+        return json.dumps(
+            {
+                "question": "Что случилось на шаге два?",
+                "compare_run": json.loads(params),
             }
-        assert messages[-1]["role"] == "tool"
-        return {"content": '{"question":"Что случилось на шаге два?"}'}
+        )
 
     monkeypatch.setattr(mentor, "completion", responses)
     run = client.post("/api/run", json=spec).json()
@@ -184,7 +180,7 @@ def test_invalid_response(monkeypatch):
     monkeypatch.setattr(
         mentor,
         "completion",
-        lambda *a, **kw: {"content": '{"question":"SELECT * FROM bookings?"}'},
+        lambda *a, **kw: '{"question":"SELECT * FROM bookings?"}',
     )
     r = client.post("/api/coach", json=spec | {"message": "Дай ответ"})
     assert r.status_code == 502 and "test-only" not in r.text
@@ -192,9 +188,14 @@ def test_invalid_response(monkeypatch):
 
 def test_quiz_uses_actual_answer(monkeypatch, database):
     monkeypatch.setenv("QWEN_API_KEY", "test-only")
-    monkeypatch.setattr(
-        mentor, "completion", lambda *a, **kw: {"content": '{"variant":1,"order":"ba"}'}
-    )
+
+    def select_experiment(messages):
+        payload = json.loads(messages[-1]["content"])
+        assert payload["журнал"]["events"]
+        assert payload["журнал"]["variant"] == 0
+        return '{"variant":1,"order":"ba"}'
+
+    monkeypatch.setattr(mentor, "completion", select_experiment)
     res = client.post("/api/challenge/6", json={}).json()
     assert res["case"] == "booking" and res["answer"] == 1
     assert "две" in res["options"][res["answer"]].lower()
@@ -205,7 +206,7 @@ def test_quiz_cannot_rewrite_facts(monkeypatch, database):
     monkeypatch.setattr(
         mentor,
         "completion",
-        lambda *a, **kw: {"content": '{"variant":1,"order":"ba","answer":0}'},
+        lambda *a, **kw: '{"variant":1,"order":"ba","answer":0}',
     )
     assert client.post("/api/challenge/6", json={}).status_code == 502
 
@@ -220,3 +221,33 @@ def test_mentor_timeout(monkeypatch):
     response = client.post("/api/coach", json=spec | {"message": "Что произошло?"})
     assert response.status_code == 504
     assert response.json() == {"detail": "Qwen не ответил вовремя"}
+
+
+def test_followup(monkeypatch):
+    monkeypatch.setenv("QWEN_API_KEY", "test-only")
+    previous = "Почему обе команды увидели свободный слот?"
+
+    def respond(messages):
+        payload = json.loads(messages[-1]["content"])
+        assert payload["предыдущий вопрос наставника"] == previous
+        return '{"question":"А когда выполнился первый COMMIT?"}'
+
+    monkeypatch.setattr(mentor, "completion", respond)
+    r = client.post(
+        "/api/coach",
+        json=spec | {"previous_question": previous, "message": "Обе читали до записи"},
+    )
+    assert r.status_code == 200
+    assert r.json()["comparison"] is None
+
+
+def test_missing_journal(monkeypatch):
+    monkeypatch.setenv("QWEN_API_KEY", "test-only")
+    monkeypatch.setattr(
+        mentor,
+        "completion",
+        lambda messages: '{"question":"Сравним стратегии?","compare_run":{"variant":2,"order":"ab"}}',
+    )
+    assert (
+        client.post("/api/coach", json=spec | {"message": "Сравни"}).status_code == 502
+    )
