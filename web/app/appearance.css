@@ -196,34 +196,71 @@ dialog {
   border-top: 1px solid var(--line);
   margin-top: 20px;
 }
-.botIcon {
-  color: var(--focus);
-  width: 64%;
-  height: 64%;
-  position: absolute;
-  inset: 18%;
-  stroke-width: 1.3;
+
+.modelPicker .thumbnail {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 96px;
+  justify-content: center;
+  border-radius: 9px;
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    var(--tint),
+    var(--deep) 100%
+  );
 }
-.modelStage:has(canvas) .botIcon,
-.miniBot:has(canvas) .botIcon {
-  display: none;
+.thumbnail img {
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
 }
-.modelStage canvas,
-.miniBot canvas {
+.modelPicker button {
+  column-gap: 4px;
+}
+.modelPicker button span {
+  text-align: left;
+}
+.modelStage,
+.miniFigure {
   display: block;
-  position: absolute;
-  inset: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  touch-action: pan-y;
+}
+.modelStage:disabled,
+.miniFigure:disabled {
+  opacity: 1;
+  cursor: default;
+}
+:is(.modelStage, .miniFigure) :is(img, canvas) {
   width: 100%;
   height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 12px #04182a35);
 }
-.miniBot canvas {
-  filter: drop-shadow(0 8px 7px var(--shadow));
+:is(.modelStage, .miniFigure):enabled img,
+:is(.modelStage, .miniFigure):disabled canvas {
+  visibility: hidden;
 }
-.brief .miniBot {
-  transition: transform 0.32s ease;
+.miniFigure :is(img, canvas) {
+  filter: drop-shadow(0 7px 7px #06183230);
 }
-.brief .miniBot:hover {
-  transform: scale(1.055);
+@media (max-width: 390px) {
+  .modelPicker button {
+    font-size: 12px;
+    padding: 7px;
+    line-height: 1.23;
+  }
+  .modelPicker button svg {
+    width: 14px;
+  }
+  .modelPicker .thumbnail {
+    height: 76px;
+  }
 }
 .notice button#replace {
   background: white;

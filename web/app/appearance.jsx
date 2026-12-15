@@ -1,16 +1,35 @@
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Check, Settings2, Bot } from "lucide-react";
-import { Modal } from "./shared";
+import { Check, Settings2 } from "lucide-react";
+import { Modal, load, store } from "./shared";
 import Telegram from "./telegram";
 
 const palettes = {
-  lagoon: { name: "Лагуна", bot: ["#00bca9", "#54ffc9", "#91ffe6"] },
-  apricot: { name: "Абрикос", bot: ["#ec532e", "#ffb14d", "#ffd992"] },
-  iris: { name: "Ирис", bot: ["#7961ff", "#b196ff", "#e1ccff"] },
-  night: { name: "Полночь", bot: ["#3587ef", "#50caff", "#84eeff"] },
+  lagoon: "Лагуна",
+  apricot: "Абрикос",
+  iris: "Ирис",
+  night: "Полночь",
 };
-export const Theme = createContext("lagoon");
+const figures = { metal: "Жидкий металл", keys: "Клавиши SQL" };
+const Appearance = createContext(null);
+export function AppearanceProvider({ theme, children }) {
+  const [kind, change] = useState("metal");
+  useEffect(() => {
+    if (load("arena-figure") === "keys") change("keys");
+  }, []);
+  function pick(id) {
+    change(id);
+    store("arena-figure", id);
+  }
+  return (
+    <Appearance.Provider value={{ theme, kind, pick }}>
+      {children}
+    </Appearance.Provider>
+  );
+}
+function poster(kind, theme) {
+  return "/assets/" + kind + "-" + theme + ".webp";
+}
 export function currentTheme(value) {
   return Object.hasOwn(palettes, value) ? value : "lagoon";
 }
@@ -27,7 +46,7 @@ export function SettingsButton({ open }) {
   );
 }
 export function Settings({ close, select, telegram, profile, update, guide }) {
-  const theme = useContext(Theme);
+  const { theme, kind, pick } = useContext(Appearance);
   return (
     <Modal close={close}>
       <h2>Настройки</h2>
@@ -44,7 +63,7 @@ export function Settings({ close, select, telegram, profile, update, guide }) {
               <i />
               <i />
             </div>
-            {p.name}
+            {p}
             {theme === id && (
               <motion.span layoutId="themeTick">
                 <Check />
@@ -53,7 +72,19 @@ export function Settings({ close, select, telegram, profile, update, guide }) {
           </button>
         ))}
       </div>
-      <small>Выбор сохранится в этом браузере.</small>
+      <h3 className="settingsTitle">3D-фигура</h3>
+      <div className="paletteGrid modelPicker">
+        {Object.entries(figures).map(([id, name]) => (
+          <button key={id} onClick={() => pick(id)} aria-pressed={id === kind}>
+            <span className="thumbnail">
+              <img alt="" src={poster(id, theme)} />
+            </span>
+            <span>{name}</span>
+            {kind === id && <Check />}
+          </button>
+        ))}
+      </div>
+      <small>Тема и фигура сохранятся в этом браузере.</small>
       {guide && (
         <button className="settingsGuide" onClick={guide}>
           Как заниматься
@@ -79,44 +110,64 @@ export function Settings({ close, select, telegram, profile, update, guide }) {
   );
 }
 
-// Keep the renderer alive when React switches between tasks in the same frame.
+// A lesson switch remounts this component, but can reuse the same GL context.
 let figure, release;
 export function Figure({ large = false }) {
-  const theme = useContext(Theme),
-    host = useRef(null),
-    colors = useRef(palettes[theme].bot);
+  const { theme, kind } = useContext(Appearance);
+  const host = useRef(null);
+  const [interactive, ready] = useState(false);
   useEffect(() => {
-    colors.current = palettes[theme].bot;
-    figure?.color(colors.current);
-  }, [theme]);
-  useEffect(() => {
-    let active = true;
-    clearTimeout(release);
-    import("./bot")
-      .then(({ mount }) => {
-        if (!active) return;
-        if (!figure) figure = mount(host.current);
-        else figure.move(host.current);
-        figure.color(colors.current);
-      })
-      .catch(() => {
-        /* The inline icon also works without WebGL. */
-      });
-    return () => {
-      active = false;
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    let generation = 0;
+    function detach() {
+      generation++;
+      figure?.detach();
+      clearTimeout(release);
       release = setTimeout(() => {
         figure?.close();
         figure = null;
-      }, 80);
+      }, 120);
+    }
+    function sync() {
+      const version = ++generation;
+      ready(false);
+      if (media.matches) {
+        detach();
+        return;
+      }
+      clearTimeout(release);
+      import("./figures")
+        .then(({ makeFigure }) => {
+          if (version !== generation) return;
+          figure ??= makeFigure();
+          figure?.attach(host.current, kind, theme, ready);
+        })
+        .catch(() => {
+          /* The static render remains visible when WebGL is unavailable. */
+        });
+    }
+    sync();
+    media.addEventListener("change", sync);
+    return () => {
+      media.removeEventListener("change", sync);
+      detach();
     };
-  }, []);
+  }, [kind, theme]);
   return (
-    <div
-      aria-hidden="true"
+    <button
+      type="button"
+      className={large ? "modelStage" : "miniFigure"}
       ref={host}
-      className={large ? "modelStage" : "miniBot"}
+      disabled={!interactive}
+      aria-label={
+        !interactive
+          ? figures[kind]
+          : kind === "metal"
+            ? "Повернуть фигуру «Жидкий металл»"
+            : "Нажать клавиши SQL и Enter"
+      }
     >
-      <Bot className="botIcon" />
-    </div>
+      <img alt="" src={poster(kind, theme)} />
+    </button>
   );
 }

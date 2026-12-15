@@ -33,7 +33,7 @@ import Study from "./study";
 import Games from "./games";
 import {
   Figure,
-  Theme,
+  AppearanceProvider,
   currentTheme,
   Settings,
   SettingsButton,
@@ -503,7 +503,7 @@ export default function Page() {
     <Sidebar mode={mode} index={index} done={done} close={() => dialog("")} />
   );
   return (
-    <Theme.Provider value={theme}>
+    <AppearanceProvider theme={theme}>
       <MotionConfig reducedMotion="user">
         {modal === "settings" && (
           <Settings
@@ -688,6 +688,6 @@ export default function Page() {
           </div>
         )}
       </MotionConfig>
-    </Theme.Provider>
+    </AppearanceProvider>
   );
 }
