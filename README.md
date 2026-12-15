@@ -49,7 +49,7 @@ docker compose up -d --wait --build
 
 ## Вход через Telegram
 
-1. У отдельного бота DB Arena в [@BotFather](https://t.me/BotFather) открой **Login Widget → Allowed URLs** и добавь публичный адрес сайта с HTTPS и портом, если он нестандартный. Сохрани стандартную подпись RS256. Подробности есть в [документации Telegram](https://core.telegram.org/bots/telegram-login).
+1. Открой мини-приложение [@BotFather](https://t.me/BotFather), выбери бота DB Arena и **Login Widget → Trusted Origins → Add a Trusted Origin**. Укажи HTTPS-адрес сайта с портом, если он нестандартный, без пути и завершающего слеша. Например, для сайта `https://arena.example.com:8443/?register=1` укажи `https://arena.example.com:8443`. Сохрани изменения и снова открой Login Widget. Проверь, что адрес остался именно в **Trusted Origins**. DB Arena использует [всплывающее окно Telegram Login](https://core.telegram.org/bots/telegram-login#registering-your-allowed-urls). Дублировать адрес в **Redirect URIs** и добавлять **Native Login** для этого варианта не требуется. Оставь подпись RS256.
 2. В файле окружения приложения задай числовой `TELEGRAM_CLIENT_ID` из BotFather. Токен бота и Client Secret приложению не нужны. Пересоздай контейнер приложения. При пустом значении доступен вход по паролю.
 3. Для нового профиля нажми **Продолжить с Telegram** на вкладке регистрации или входа. Подтверди вход в окне Telegram. Сайт создаст псевдоним или откроет уже связанный профиль.
 4. Если у тебя уже есть профиль с прогрессом, сначала войди по паролю. В **Настройках** введи пароль DB Arena, нажми **Привязать Telegram** и подтверди действие в Telegram. Это сохранит прежний профиль. Отдельно созданные профили не объединяются.
