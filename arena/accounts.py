@@ -21,6 +21,12 @@ router = APIRouter(prefix="/api/account")
 TTL = 30 * 24 * 3600
 COOKIE = "arena_user"
 slots = BoundedSemaphore(2)
+USER_DAILY = 10
+SITE_DAILY = 100
+
+
+def public():
+    return os.getenv("ARENA_PUBLIC") == "1"
 
 
 @contextmanager
@@ -31,6 +37,7 @@ def connection():
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY, display TEXT, salt BLOB, verifier BLOB, engine TEXT);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, login TEXT, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS ai_usage(day INTEGER, login TEXT, hits INTEGER, PRIMARY KEY(day,login));
         CREATE TABLE IF NOT EXISTS progress(login TEXT, engine TEXT, lesson TEXT, PRIMARY KEY(login, engine,lesson));
         """)
         yield db
@@ -56,6 +63,30 @@ def identify(db, request):
         (digest(token), time.time()),
     ).fetchone()
     return row[0] if row else None
+
+
+def reserve_ai(request):
+    """Count attempts across workers and restarts, by UTC day."""
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        login = identify(db, request)
+        if not login:
+            raise HTTPException(401, "Войди в профиль, чтобы спросить Qwen.")
+        day = int(time.time()) // 86400
+        db.execute("DELETE FROM ai_usage WHERE day < ?", (day,))
+        total, user = db.execute(
+            "SELECT COALESCE(SUM(hits),0), COALESCE(SUM(hits) FILTER (WHERE login=?),0) FROM ai_usage WHERE day=?",
+            (login, day),
+        ).fetchone()
+        if total >= SITE_DAILY or user >= USER_DAILY:
+            raise HTTPException(
+                429,
+                "Дневной лимит Qwen исчерпан. Новые запросы доступны с 03:00 по Москве.",
+            )
+        db.execute(
+            "INSERT INTO ai_usage VALUES(?,?,1) ON CONFLICT(day,login) DO UPDATE SET hits=hits+1",
+            (day, login),
+        )
 
 
 def summary(db, login):
@@ -160,7 +191,7 @@ def account(
                 max_age=TTL,
                 httponly=True,
                 samesite="strict",
-                secure=request.url.scheme == "https",
+                secure=public() or request.url.scheme == "https",
             )
             return summary(db, login)
     finally:

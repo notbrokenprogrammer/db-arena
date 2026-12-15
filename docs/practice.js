@@ -255,10 +255,13 @@ async function request(path, data) {
   });
   const body = await r.json();
   if (!r.ok)
-    throw Error(
-      typeof body.detail === "string"
-        ? body.detail
-        : "Проверь длину запроса и повтори попытку.",
+    throw Object.assign(
+      Error(
+        typeof body.detail === "string"
+          ? body.detail
+          : "Проверь длину запроса и повтори попытку.",
+      ),
+      { status: r.status },
     );
   return body;
 }
@@ -342,7 +345,7 @@ async function run() {
       $("out").textContent =
         e.name === "Error"
           ? e.message
-          : "Сервер не ответил. Проверь локальное подключение.";
+          : "Сервер не ответил. Проверь подключение.";
   } finally {
     if (id === edit) $("run").disabled = false;
   }
@@ -378,7 +381,7 @@ function coach() {
             : ""),
       )
       .join("") +
-    (pending.has(key) ? '<p class="thinking">Qwen разбирает задачу…</p>' : "");
+    (pending.has(key) ? '<p class="thinking">Qwen разбирает задачу. Ответ может занять до двух минут…</p>' : "");
   $("chat").scrollTop = $("chat").scrollHeight;
   $("send").disabled = pending.has(key);
   $("fast").disabled = pending.has(key);
@@ -408,10 +411,14 @@ async function ask(e) {
           : null,
       previous: prev?.sources ? (prev.q + " " + prev.a).slice(0, 550) : "",
     });
-  } catch {
+  } catch (error) {
     reply = {
       answer:
-        (ai ? "Qwen не ответил. " : "") +
+        ([401, 429].includes(error.status)
+          ? error.message + " "
+          : ai
+            ? "Qwen не ответил. "
+            : "") +
         "Подсказка курса. " +
         (l.hint || l.explain),
     };
@@ -430,7 +437,7 @@ function mountCoach(l) {
     "beforeend",
     `<section class="panel coach"><div class="coachTitle"><h2>${icon("magic")}${ai ? "Наставник Qwen" : "Подсказки курса"}</h2><button id="fast">${l.options ? "Объясни правило" : "Разбери запрос"} ↗</button></div><div id="chat" aria-live="polite"></div>
  <form id="ask"><input id="message" aria-label="Вопрос наставнику" placeholder="${l.options ? "Как рассуждать в этой задаче?" : "Почему получился такой результат?"}" maxlength="500" required><button id="send" aria-label="Отправить вопрос">${icon("send")}</button></form>
- <small>${ai ? "Qwen получит вопрос, предыдущую реплику, задание, SQL и результат проверки. Не вводи личные данные." : "Для чата подключи Qwen на сервере. Подсказки работают и без ключа."}</small></section>`,
+ <small>${ai ? "Qwen получит вопрос, предыдущую реплику, задание, SQL и результат проверки. Не вводи личные данные." + (aiDaily ? " До " + aiDaily + " запросов в сутки на профиль, включая неудачные попытки." : "") : aiDaily ? "Войди в профиль, чтобы задать вопрос Qwen." : "Для чата подключи Qwen на сервере. Подсказки работают и без ключа."}</small></section>`,
   );
   $("ask").hidden = !ai;
   $("ask").onsubmit = ask;

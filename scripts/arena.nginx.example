@@ -1,0 +1,32 @@
+map $uri $arena_auth_ip {
+    default "";
+    ~^/api/account/(signup|login) $binary_remote_addr;
+}
+map $uri $arena_api_ip {
+    default "";
+    ~^/api/ $binary_remote_addr;
+}
+limit_req_zone $arena_auth_ip zone=arena_auth:1m rate=10r/m;
+limit_req_zone $arena_api_ip zone=arena_api:1m rate=6r/s;
+server {
+    listen 8443 ssl;
+    listen [::]:8443 ssl;
+    server_name arena.example.com;
+    if ($host != arena.example.com) { return 404; }
+    ssl_certificate /etc/letsencrypt/live/arena.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/arena.example.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    client_max_body_size 8k;
+    limit_req_status 429;
+    limit_req zone=arena_auth burst=8 nodelay;
+    limit_req zone=arena_api burst=20 nodelay;
+    location / {
+        proxy_set_header Host 127.0.0.1;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Cookie "arena_user=$cookie_arena_user";
+        proxy_set_header Authorization "";
+        proxy_read_timeout 140s;
+        proxy_pass http://127.0.0.1:8175;
+    }
+}

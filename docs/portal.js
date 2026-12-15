@@ -5,6 +5,8 @@ let engine = "postgres",
   profile = {},
   sourceLessons = [],
   backend = false,
+  aiConfigured = false,
+  aiDaily = 0,
   art,
   mode = "signup",
   session = 0;
@@ -108,6 +110,7 @@ function enter() {
   if (location.search.includes("register"))
     history.replaceState(null, "", location.pathname + location.hash);
   session++;
+  ai = aiConfigured && (!aiDaily || !!profile.user);
   $("workspace").hidden = false;
   $("welcome").hidden = true;
   art?.close();
@@ -153,7 +156,7 @@ async function welcome(tab) {
   if (!backend) {
     $("submitAuth").disabled = true;
     $("authError").textContent =
-      "Регистрация доступна только на локальном сервере. Открой курс как гость.";
+      "Сервер регистрации недоступен. Открой курс как гость.";
   }
   window.scrollTo(0, 0);
   try {
@@ -175,7 +178,8 @@ async function portal() {
       accountApi("").catch(() => ({})),
     ]);
     versions = state.versions;
-    ai = state.ai;
+    aiConfigured = state.ai;
+    aiDaily = state.ai_daily || 0;
     backend = true;
     profile = user;
   } catch {}

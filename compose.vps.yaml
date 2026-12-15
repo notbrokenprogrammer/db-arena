@@ -1,0 +1,30 @@
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  app:
+    <<: *service
+    mem_limit: 448m
+    cpus: 0.75
+    environment:
+      ARENA_PUBLIC: "1"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 30s
+      start_period: 12s
+      timeout: 5s
+      retries: 3
+  postgres:
+    <<: *service
+    mem_limit: 384m
+    cpus: 0.5
+  mysql:
+    <<: *service
+    mem_limit: 850m
+    cpus: 0.5
+    command: ["--skip-networking", "--mysqlx=0", "--socket=/var/run/mysqld/mysql.sock", "--innodb-buffer-pool-size=64M", "--skip-log-bin", "--performance-schema=OFF", "--max-connections=30"]

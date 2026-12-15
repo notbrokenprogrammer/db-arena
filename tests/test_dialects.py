@@ -155,3 +155,48 @@ def test_quiz_validation(client):
         ).status_code
         == 422
     )
+
+
+def test_public_ai_limits(tmp_path, monkeypatch):
+    from arena import accounts
+
+    monkeypatch.setenv("ARENA_PROFILE_DIR", str(tmp_path))
+    monkeypatch.setenv("ARENA_PUBLIC", "1")
+    monkeypatch.setattr(mentor, "configured", lambda: True)
+    monkeypatch.setattr(practice, "help_sql", lambda q: {"answer": "test"})
+    monkeypatch.setattr(accounts, "USER_DAILY", 1)
+    monkeypatch.setattr(accounts, "SITE_DAILY", 2)
+    client = TestClient(app, base_url="https://testserver", headers={"X-Arena": "1"})
+    payload = {"lesson": "names", "engine": "sqlite", "query": "", "message": "Как?"}
+
+    def ask():
+        return client.post("/api/practice/coach", json=payload).status_code
+
+    def signup(name):
+        response = client.post(
+            "/api/account/signup", json={"name": name, "password": "for-test-only"}
+        )
+        assert response.status_code == 200
+        assert "Secure" in response.headers["set-cookie"]
+
+    assert not client.get("/api/status").json()["ai"]
+    assert client.get("/api/practice/engines").json()["ai_daily"] == 1
+    assert ask() == 401
+    signup("User1")
+    assert client.get("/api/status").json()["ai"]
+    assert ask() == 200
+    assert ask() == 429
+    assert (
+        client.post(
+            "/api/coach",
+            json={"case": "booking", "variant": 0, "order": "ab", "message": "Как?"},
+        ).status_code
+        == 429
+    )
+    signup("User2")
+    assert ask() == 200
+    signup("User3")
+    assert ask() == 429
+    with accounts.connection() as db:
+        db.execute("UPDATE ai_usage SET day=day-1")
+    assert ask() == 200

@@ -70,12 +70,13 @@ def database_ready():
 
 
 @app.get("/api/status")
-def status():
-    return {
-        "app": "db-arena",
-        "live": database_ready(),
-        "ai": mentor.configured(),
-    }
+def status(request: Request):
+    state = {"app": "db-arena", "live": database_ready(), "ai": mentor.configured()}
+    if accounts.public() and state["ai"]:
+        with accounts.connection() as db:
+            state["ai"] = bool(accounts.identify(db, request))
+        state["ai_daily"] = accounts.USER_DAILY
+    return state
 
 
 @app.post("/api/run")
@@ -97,12 +98,14 @@ def execute(spec: Experiment):
     return result
 
 
-def with_ai(fn):
+def with_ai(request, fn):
     if not mentor.configured():
         raise HTTPException(503, "Qwen не настроен")
     if not ai_slots.acquire(blocking=False):
         raise HTTPException(429, "Оба места заняты")
     try:
+        if accounts.public():
+            accounts.reserve_ai(request)
         return fn()
     except HTTPException:
         raise
@@ -115,17 +118,17 @@ def with_ai(fn):
 
 
 @app.post("/api/coach")
-def coach(q: Question):
+def coach(q: Question, request: Request):
     run = history.get(q.run_id)
     if q.run_id and (
         not run or any(run[k] != getattr(q, k) for k in ("case", "variant", "order"))
     ):
         raise HTTPException(409, "Нужен новый запуск")
-    return with_ai(lambda: mentor.guide(q, run, execute))
+    return with_ai(request, lambda: mentor.guide(q, run, execute))
 
 
 @app.post("/api/challenge/{index}")
-def challenge(index: int):
+def challenge(index: int, request: Request):
     tasks = json.loads(
         (WEB / "tasks.js")
         .read_text(encoding="utf-8")
@@ -136,7 +139,7 @@ def challenge(index: int):
         raise HTTPException(404)
     if not database_ready():
         raise HTTPException(503, "Учебная база недоступна")
-    return with_ai(lambda: mentor.generate(tasks[index], execute))
+    return with_ai(request, lambda: mentor.generate(tasks[index], execute))
 
 
 @app.get("/")
@@ -173,7 +176,10 @@ def quiz(q: practice.Quiz, request: Request):
 
 @app.get("/api/practice/engines")
 def available_engines():
-    return {"versions": engines.versions(), "ai": mentor.configured()}
+    state = {"versions": engines.versions(), "ai": mentor.configured()}
+    if accounts.public() and state["ai"]:
+        state["ai_daily"] = accounts.USER_DAILY
+    return state
 
 
 @app.get("/api/practice/examples/{key}")
@@ -197,8 +203,8 @@ def practice_compare(q: practice.Attempt):
 
 
 @app.post("/api/practice/coach")
-def practice_coach(q: practice.Ask):
-    return with_ai(lambda: practice.help_sql(q))
+def practice_coach(q: practice.Ask, request: Request):
+    return with_ai(request, lambda: practice.help_sql(q))
 
 
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
