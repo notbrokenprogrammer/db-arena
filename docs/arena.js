@@ -65,7 +65,9 @@ const control = (act, title, ico, disabled = false) =>
 let timer,
   toastTimer,
   revision = 0;
-let server = { app: null, live: false, ai: false };
+const archiveMode =
+  location.protocol === "file:" || location.hostname.endsWith(".github.io");
+let server = { live: false, ai: false };
 let id = ids.includes(location.hash.slice(1))
   ? location.hash.slice(1)
   : "booking";
@@ -134,9 +136,19 @@ async function api(action, body) {
     method: "POST",
     headers: { "content-type": "application/json", "x-arena": "1" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(action === "coach" ? 85000 : 45000),
+    signal: AbortSignal.timeout(
+      action === "coach"
+        ? 270000
+        : action.startsWith("challenge/")
+          ? 145000
+          : 45000,
+    ),
   });
-  if (!r.ok) throw Error("API");
+  if (!r.ok) {
+    const error = new Error("API");
+    error.status = r.status;
+    throw error;
+  }
   return await r.json();
 }
 function renderSide() {
@@ -153,7 +165,7 @@ function renderSide() {
 function connection() {
   const live = server.live;
   el("connection").innerHTML =
-    `<i class="dot ${live ? "live" : ""}"></i>${live ? "PostgreSQL · стенд" : "Записи PostgreSQL"}`;
+    `<i class="dot ${live ? "live" : ""}"></i>${live ? "PostgreSQL · стенд" : archiveMode ? "Архив PostgreSQL" : "Нет связи с БД"}`;
 }
 function select(name, label, choices, value) {
   return `<label>${label}<span class="select"><select id="${name}" ${state.busy ? "disabled" : ""}>${choices.map(([v, text]) => `<option value="${v}" ${v === value ? "selected" : ""}>${text}</option>`).join("")}</select>${icon("down")}</span></label>`;
@@ -229,7 +241,9 @@ function drawBoard() {
         ? "Повторить"
         : state.step
           ? "Продолжить"
-          : "Запустить";
+          : archiveMode
+            ? "Смотреть запись"
+            : "Запустить";
   el("board").innerHTML = `<div class="panel">
   <div class="head"><h2>${icon("flow")} Ход транзакций</h2>${button("editor", icon("sql") + (id === "deadlock" ? "Порядок блокировок" : "SQL-песочница"), "btn", state.busy ? "disabled" : "")}</div>
   <div class="form">${select(
@@ -301,7 +315,11 @@ function drawMentor() {
     ?.closest("#ask")
     ?.querySelector("textarea");
   const selection = focus ? [focus.selectionStart, focus.selectionEnd] : null;
-  const agent = server.ai ? "Qwen 3.8 Flash" : "Локальные подсказки";
+  const agent = server.ai
+    ? "Qwen 3.8 Flash"
+    : archiveMode
+      ? "Просмотр записи"
+      : "Qwen не подключён";
   el("mentor").innerHTML =
     `<div class="agent"><div class="avatar">${icon("star")}</div><div><h2>Наставник</h2><small>${agent}</small></div></div>
  <div class="coach">${mentorBody()}
@@ -316,9 +334,15 @@ function drawMentor() {
    )
    .join("")}
  ${state.compare ? `<div class="advice"><b>Контрольный опыт</b><br>${cases[id].variants[state.compare.variant][0]} · ${{ ab: "A первая", ba: "B первая", serial: "по очереди" }[state.compare.order]}</div>` + button("compare", "Открыть журнал " + icon("arrow"), "btn full") : ""}
- ${state.thinking ? '<div role="status" class="small">Наставник проверяет гипотезу…</div>' : ""}
- <form id="ask" class="chatbox"><textarea rows="2" maxlength="500" aria-label="Твоя гипотеза" placeholder="${server.ai ? "Опиши свою гипотезу…" : "Спроси о текущем опыте…"}" required>${esc(state.draft)}</textarea><button class="icon primary" aria-label="Отправить" ${state.thinking ? "disabled" : ""}>${icon("up")}</button></form>
- <small>${server.ai ? "Текст и учебный журнал получит Qwen. Не вводи личные данные." : "Без API доступны подсказки по правилам и шагам."}</small>
+ ${state.thinking ? '<div role="status" class="small">Наставник проверяет гипотезу. Ответ может занять несколько минут…</div>' : ""}
+ ${
+   server.ai
+     ? `<form id="ask" class="chatbox"><textarea rows="2" maxlength="500" aria-label="Твоя гипотеза" placeholder="Опиши свою гипотезу…" required>${esc(state.draft)}</textarea><button class="icon primary" aria-label="Отправить" ${state.thinking ? "disabled" : ""}>${icon("up")}</button></form>
+ <small>Текст и учебный журнал получит Qwen. Не вводи личные данные.</small>`
+     : archiveMode
+       ? '<small>Здесь доступны записи опытов. Для запуска SQL и чата с Qwen <a href="https://github.com/notbrokenprogrammer/db-arena#start">запусти локальный стенд</a>.</small>'
+       : "<small>Для проверки гипотез добавь QWEN_API_KEY в .env и перезапусти приложение.</small>"
+ }
  </div>`;
   if (selection) {
     const next = el("ask").querySelector("textarea");
@@ -366,17 +390,23 @@ async function advance(action) {
     state.busy = true;
     drawBoard();
     try {
-      const result = server.app ? await api("run", spec()) : preview();
+      const result = archiveMode ? preview() : await api("run", spec());
+      if (!archiveMode && (!result.live || !result.run_id))
+        throw Error("No live run");
       if (snap !== revision) return;
+      server.live = !archiveMode;
+      connection();
       state.run = result;
     } catch {
       if (snap !== revision) return;
       state.busy = false;
       drawBoard();
+      server.live = false;
+      connection();
       modal(
-        "Стенд недоступен",
-        "<p>Не удалось провести опыт. Проверь соединение с учебной базой или переключись на записи.</p>" +
-          button("offline", "Перейти к записям", "btn primary"),
+        "Опыт не выполнен",
+        "<p>Проверь, что PostgreSQL запущен и ARENA_DSN указывает на учебную базу db_arena. Затем повтори запуск.</p>" +
+          button("close", "Понятно", "btn primary"),
       );
       return;
     }
@@ -438,23 +468,8 @@ function applyEditor() {
   reset(i, state.order);
   render();
 }
-function localReply(text) {
-  if (/готов|реши за|ответ|напиши.*sql/i.test(text))
-    return "Сначала сформулируй гипотезу. " + lessonHint();
-  if (/поряд|очеред|перв|раньше|одноврем/i.test(text))
-    return "Выполни опыт по очереди и с пересечением. На каком шаге результаты впервые разошлись?";
-  if (/фикс|commit|таблиц|данны/i.test(text))
-    return "Таблица внизу показывает только зафиксированные строки. Найди COMMIT и посмотри, что изменилось после него.";
-  if (/строк|уникал|пара|дубл|слот/i.test(text) && id === "booking")
-    return "Выпиши обе строки в виде (номер слота, команда). Какие поля совпадают, а какие различаются?";
-  if (/транзакц|begin/i.test(text))
-    return "В каждом сеансе уже открыта транзакция. Какой запрос другого сеанса она должна была бы остановить?";
-  if (/блок|жд[её]т/i.test(text))
-    return "Какие строки успел захватить каждый участник? Есть ли у ожидания обратное направление?";
-  return lessonHint();
-}
 async function ask(text) {
-  if (state.thinking || !text) return;
+  if (!server.ai || state.thinking || !text) return;
   if (/(?:sk-|tk_ai_|bearer\s|postgres(?:ql)?:\/\/)/i.test(text)) {
     toast("Убери ключи и данные подключения из сообщения.");
     return;
@@ -465,24 +480,31 @@ async function ask(text) {
   state.compare = null;
   state.chat.push({ label: "Твоя гипотеза", text });
   drawMentor();
-  let reply = { label: "Локальная подсказка", text: localReply(text) };
-  if (server.ai) {
-    try {
-      const a = await api("coach", {
-        ...spec(),
-        message: text,
-        run_id: completed() ? state.run.run_id : null,
-        prediction: state.prediction,
-      });
-      if (snap !== revision) return;
-      state.compare = a.comparison;
-      reply = { label: "Qwen 3.8 Flash", text: a.question };
-    } catch {
-      if (snap !== revision) return;
-      reply.label = "Qwen недоступен · локальная подсказка";
-    }
+  try {
+    const a = await api("coach", {
+      ...spec(),
+      message: text,
+      run_id: completed() ? state.run.run_id : null,
+      prediction: state.prediction,
+    });
+    if (snap !== revision) return;
+    state.compare = a.comparison;
+    state.chat.push({ label: "Qwen 3.8 Flash", text: a.question });
+  } catch (error) {
+    if (snap !== revision) return;
+    if (!state.draft) state.draft = text;
+    state.chat.push({
+      label: "Гипотеза не проверена",
+      text:
+        error.status === 504 || error.name === "TimeoutError"
+          ? "Qwen не ответил вовремя. Повтори отправку чуть позже."
+          : error.status === 409
+            ? "Журнал устарел. Повтори эксперимент и отправь гипотезу снова."
+            : error.status === 429
+              ? "Наставник занят. Повтори отправку чуть позже."
+              : "Не удалось получить ответ. Проверь подключение к стенду и Qwen и повтори отправку.",
+    });
   }
-  state.chat.push(reply);
   state.thinking = false;
   drawMentor();
 }
@@ -515,7 +537,7 @@ function startQuiz(topic = null) {
     answers: [],
     extras: {},
     busy: false,
-    warning: false,
+    warning: "",
   };
   render();
   window.scrollTo(0, 0);
@@ -561,7 +583,7 @@ function drawQuiz() {
      : ""
  }
  ${server.ai && picked === null ? button("generate", icon("star") + (busy ? "Готовлю условие…" : story ? "Вернуть исходное условие" : "Подобрать опыт с Qwen"), "hint", busy ? "disabled" : "") : ""}
- ${warning ? '<p class="small line">Qwen недоступен. Сохранено исходное условие.</p>' : ""}
+ ${warning ? `<p class="small line">${esc(warning)} Сохранено исходное условие.</p>` : ""}
  ${story ? '<p class="small line">Условия выбрал Qwen. Результат проверен по журналу PostgreSQL.</p>' : ""}</section></div>`;
 }
 async function newStory() {
@@ -573,14 +595,17 @@ async function newStory() {
     return;
   }
   current.busy = true;
-  current.warning = false;
+  current.warning = "";
   drawQuiz();
   try {
     const extra = await api("challenge/" + current.items[pos], {});
     if (current.pos === pos && current.answers.length === pos)
       current.extras[pos] = extra;
-  } catch {
-    current.warning = true;
+  } catch (error) {
+    current.warning =
+      error.status === 504 || error.name === "TimeoutError"
+        ? "Qwen не ответил вовремя."
+        : "Не удалось получить новый опыт. Проверь подключение к Qwen и базе.";
   }
   current.busy = false;
 
@@ -589,11 +614,11 @@ async function newStory() {
 function help() {
   modal(
     "Как пройти лабораторию",
-    `<p>Выбери эксперимент и дай прогноз. Нажми «Запустить» или двигайся по одному шагу. Порядковые номера показывают очередность запросов двух сеансов.</p>
+    `<p>Выбери эксперимент и дай прогноз. Нажми «${archiveMode ? "Смотреть запись" : "Запустить"}» или двигайся по одному шагу. Порядковые номера показывают очередность запросов двух сеансов.</p>
  <p>Открой шаг, чтобы изучить SQL и строки, видимые отдельному наблюдателю. В каждом сеансе уже открыта транзакция. Уровень по умолчанию — Read Committed.</p>
  <p>Измени стратегию в списке или редакторе и проверь правило на пересекающихся транзакциях. Успешный запуск отметит тему как пройденную. Результат прогноза оценивается отдельно.</p>
- <p>В режиме «Испытание» проверь себя на шести новых ситуациях. Отправь гипотезу наставнику, чтобы получить наводящий вопрос. Выводы модели сверяй с журналом.</p>
- <p class="small">${server.live ? "Опыты выполняются в двух сеансах PostgreSQL." : "Показаны сохранённые запуски PostgreSQL 15.17."} ${server.ai ? "Qwen получает текст гипотезы и результаты эксперимента." : "Локальные подсказки работают по заданным правилам."} Прогресс хранится в этом браузере.</p>
+ <p>В режиме «Испытание» проверь себя на шести новых ситуациях. ${server.ai ? "Отправь гипотезу наставнику, чтобы получить наводящий вопрос. Выводы модели сверяй с журналом." : ""}</p>
+ <p class="small">${server.live ? "Опыты выполняются в двух сеансах PostgreSQL." : archiveMode ? "Показаны сохранённые запуски PostgreSQL 15.17." : "Проверь подключение к PostgreSQL."} ${server.ai ? "Qwen получает текст гипотезы и результаты эксперимента." : "Локальные подсказки работают по заданным правилам."} Прогресс хранится в этом браузере.</p>
  <div class="row">${button("guide", "Справочник")}${button("clear", "Сбросить прогресс")}</div>`,
   );
 }
@@ -713,11 +738,14 @@ document.addEventListener("click", (e) => {
     case "next":
       quiz.pos++;
       quiz.busy = false;
-      quiz.warning = false;
+      quiz.warning = "";
       drawQuiz();
       break;
     case "generate":
       newStory();
+      break;
+    case "reconnect":
+      location.reload();
       break;
     case "help":
       help();
@@ -742,12 +770,6 @@ document.addEventListener("click", (e) => {
       } catch {}
       el("dialog").close();
       renderSide();
-      break;
-    case "offline":
-      server = { app: null, ai: false, live: false };
-      el("dialog").close();
-      reset(state.variant, state.order);
-      render();
       break;
     case "explain":
       modal(
@@ -783,19 +805,19 @@ document.addEventListener("keydown", (e) => {
 });
 async function init() {
   reset();
-  if (
-    location.protocol !== "file:" &&
-    !location.hostname.endsWith(".github.io")
-  ) {
+  if (!archiveMode) {
     try {
       const r = await fetch("./api/status", {
-        signal: AbortSignal.timeout(2200),
+        signal: AbortSignal.timeout(6000),
       });
-      if (r.ok) {
-        const s = await r.json();
-        if (s.app === "db-arena") server = s;
-      }
-    } catch {}
+      const status = await r.json();
+      if (!r.ok || status.app !== "db-arena") throw Error("API");
+      server = status;
+    } catch {
+      el("main").innerHTML =
+        `<section class="panel block"><h2>Нет связи со стендом</h2><p>Проверь, что приложение DB Arena запущено, и повтори подключение.</p>${button("reconnect", "Подключиться снова", "btn primary")}</section>`;
+      return;
+    }
   }
   render();
 }

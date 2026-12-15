@@ -1,18 +1,32 @@
 """The same assertions apply to the static archive and actual transactions."""
 
+import json
 import os
+from pathlib import Path
+from functools import lru_cache
 from itertools import product
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from arena import mentor
-from arena.app import app, archive
+from arena.app import app
 from arena.catalog import CASES, ORDERS
 from arena.engine import experiment
 
 client = TestClient(app, headers={"X-Arena": "1"})
 spec = dict(case="booking", variant=0, order="ab")
+
+
+@lru_cache(maxsize=1)
+def archive():
+    return json.loads(
+        (Path("docs") / "data.js")
+        .read_text(encoding="utf-8")
+        .split("window.ARENA = ", 1)[1]
+        .rstrip(";\n")
+    )["records"]
 
 
 def check(run):
@@ -87,7 +101,7 @@ def test_static():
         "live": False,
         "ai": False,
     }
-    assert client.post("/api/run", json=spec).json()["live"] is False
+    assert client.post("/api/run", json=spec).status_code == 503
     assert (
         client.post("/api/coach", json={**spec, "message": "Что делать?"}).status_code
         == 503
@@ -107,6 +121,28 @@ def test_static():
 )
 def test_bounded(change):
     assert client.post("/api/run", json=spec | change).status_code == 422
+
+
+def test_unavailable_database(monkeypatch):
+    monkeypatch.setenv("ARENA_DSN", "invalid-dsn")
+    monkeypatch.setenv("QWEN_API_KEY", "test-only")
+    assert not client.get("/api/status").json()["live"]
+    assert client.post("/api/run", json=spec).status_code == 503
+    assert client.post("/api/challenge/6", json={}).status_code == 503
+
+
+@pytest.fixture
+def database(monkeypatch):
+    if dsn := os.getenv("ARENA_TEST_DSN"):
+        monkeypatch.setenv("ARENA_DSN", dsn)
+    else:
+        monkeypatch.setenv("ARENA_DSN", "test-only")
+        monkeypatch.setattr("arena.app.database_ready", lambda: True)
+        monkeypatch.setattr(
+            "arena.app.experiment",
+            lambda dsn, case, variant, order: archive()[f"{case}/{variant}/{order}"],
+        )
+    assert client.get("/api/status").json()["live"]
 
 
 def fake_ai(monkeypatch, params):
@@ -130,7 +166,7 @@ def fake_ai(monkeypatch, params):
     return spec | {"run_id": run["run_id"], "message": "Почему так?"}
 
 
-def test_mentor(monkeypatch):
+def test_mentor(monkeypatch, database):
     data = fake_ai(monkeypatch, '{"variant":1,"order":"ab"}')
     reply = client.post("/api/coach", json=data).json()
     assert reply["comparison"]["variant"] == 1
@@ -138,7 +174,7 @@ def test_mentor(monkeypatch):
     assert client.post("/api/coach", json=data | {"variant": 2}).status_code == 409
 
 
-def test_mentor_rejects_uncontrolled_comparison(monkeypatch):
+def test_mentor_rejects_uncontrolled_comparison(monkeypatch, database):
     data = fake_ai(monkeypatch, '{"variant":1,"order":"serial"}')
     assert client.post("/api/coach", json=data).status_code == 502
 
@@ -154,7 +190,7 @@ def test_invalid_response(monkeypatch):
     assert r.status_code == 502 and "test-only" not in r.text
 
 
-def test_quiz_uses_actual_answer(monkeypatch):
+def test_quiz_uses_actual_answer(monkeypatch, database):
     monkeypatch.setenv("QWEN_API_KEY", "test-only")
     monkeypatch.setattr(
         mentor, "completion", lambda *a, **kw: {"content": '{"variant":1,"order":"ba"}'}
@@ -164,7 +200,7 @@ def test_quiz_uses_actual_answer(monkeypatch):
     assert "две" in res["options"][res["answer"]].lower()
 
 
-def test_quiz_cannot_rewrite_facts(monkeypatch):
+def test_quiz_cannot_rewrite_facts(monkeypatch, database):
     monkeypatch.setenv("QWEN_API_KEY", "test-only")
     monkeypatch.setattr(
         mentor,
@@ -172,3 +208,15 @@ def test_quiz_cannot_rewrite_facts(monkeypatch):
         lambda *a, **kw: {"content": '{"variant":1,"order":"ba","answer":0}'},
     )
     assert client.post("/api/challenge/6", json={}).status_code == 502
+
+
+def test_mentor_timeout(monkeypatch):
+    monkeypatch.setenv("QWEN_API_KEY", "test-only")
+
+    def timeout(*args, **kwargs):
+        raise httpx.ReadTimeout("private provider details")
+
+    monkeypatch.setattr(mentor, "completion", timeout)
+    response = client.post("/api/coach", json=spec | {"message": "Что произошло?"})
+    assert response.status_code == 504
+    assert response.json() == {"detail": "Qwen не ответил вовремя"}

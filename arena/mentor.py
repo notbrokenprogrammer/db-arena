@@ -89,7 +89,7 @@ def completion(messages, tools=False):
     else:
         body["response_format"] = {"type": "json_object"}
     with httpx.Client(
-        timeout=httpx.Timeout(35.0, connect=5.0), trust_env=False
+        timeout=httpx.Timeout(120.0, connect=5.0), trust_env=False
     ) as client:
         res = client.post(
             base + "/chat/completions",

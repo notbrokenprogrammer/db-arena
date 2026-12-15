@@ -2,9 +2,9 @@ import json
 import os
 from pathlib import Path
 from uuid import uuid4
-from functools import lru_cache
 from threading import BoundedSemaphore, Lock
 
+import httpx
 import psycopg
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -53,21 +53,27 @@ async def restrict(request: Request, call_next):
     return response
 
 
-@lru_cache(maxsize=1)
-def archive():
-    return json.loads(
-        (WEB / "data.js")
-        .read_text(encoding="utf-8")
-        .split("window.ARENA = ", 1)[1]
-        .rstrip(";\n")
-    )["records"]
+def database_ready():
+    dsn = os.getenv("ARENA_DSN")
+    if not dsn:
+        return False
+    try:
+        with psycopg.connect(dsn, connect_timeout=3) as db:
+            return (
+                db.info.dbname == "db_arena"
+                and db.execute(
+                    "SELECT has_database_privilege(current_database(), 'CREATE')"
+                ).fetchone()[0]
+            )
+    except (psycopg.Error, ValueError):
+        return False
 
 
 @app.get("/api/status")
 def status():
     return {
         "app": "db-arena",
-        "live": bool(os.getenv("ARENA_DSN")),
+        "live": database_ready(),
         "ai": mentor.configured(),
     }
 
@@ -75,16 +81,15 @@ def status():
 @app.post("/api/run")
 def execute(spec: Experiment):
     dsn = os.getenv("ARENA_DSN")
-    if dsn:
-        try:
-            run = experiment(dsn, spec.case, spec.variant, spec.order)
-        except (psycopg.Error, ValueError, TimeoutError, RuntimeError) as exc:
-            raise HTTPException(
-                503, "Учебная база недоступна. Проверьте ARENA_DSN и имя db_arena."
-            ) from exc
-    else:
-        run = archive()[f"{spec.case}/{spec.variant}/{spec.order}"]
-    result = {**run, "run_id": uuid4().hex, "live": bool(dsn)}
+    if not dsn:
+        raise HTTPException(503, "Для экспериментов настройте ARENA_DSN")
+    try:
+        run = experiment(dsn, spec.case, spec.variant, spec.order)
+    except (psycopg.Error, ValueError, TimeoutError, RuntimeError) as exc:
+        raise HTTPException(
+            503, "Учебная база недоступна. Проверьте ARENA_DSN и имя db_arena."
+        ) from exc
+    result = {**run, "run_id": uuid4().hex, "live": True}
     with history_lock:
         history[result["run_id"]] = result
         if len(history) > 200:
@@ -99,6 +104,10 @@ def with_ai(fn):
         raise HTTPException(429, "Оба места заняты")
     try:
         return fn()
+    except HTTPException:
+        raise
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504, "Qwen не ответил вовремя") from exc
     except Exception as exc:
         raise HTTPException(502, "Наставник временно недоступен") from exc
     finally:
@@ -125,6 +134,8 @@ def challenge(index: int):
     )
     if not 0 <= index < len(tasks):
         raise HTTPException(404)
+    if not database_ready():
+        raise HTTPException(503, "Учебная база недоступна")
     return with_ai(lambda: mentor.generate(tasks[index], execute))
 
 
