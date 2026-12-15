@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <title>DB Arena — схема учебных таблиц PostgreSQL</title>
+  <desc>Каждый опыт создаёт одну таблицу в отдельной схеме lab_… и удаляет схему после выполнения. Внешних ключей нет.</desc>
+  <rect width="1600" height="900" fill="#F5F6FC" />
+  <text x="48" y="50" font-size="19" font-family="Arial, sans-serif" fill="#5041D9" font-weight="bold">DB ARENA    /    POSTGRESQL</text>
+  <text x="46" y="111" font-size="50" font-family="Arial, sans-serif" fill="#171E37" font-weight="bold">Схема учебных таблиц</text>
+  <text x="48" y="151" font-size="22" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">На каждый запуск создаётся отдельная схема с одной таблицей. После опыта схема удаляется.</text>
+  <text x="1010" y="56" font-size="20" font-family="Courier New, monospace" fill="#5041D9" font-weight="bold">PK</text>
+  <text x="1055" y="56" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">Первичный ключ, значение обязательно</text>
+  <text x="1010" y="94" font-size="20" font-family="Courier New, monospace" fill="#007868" font-weight="bold">NN</text>
+  <text x="1055" y="94" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">Поле обязательно (NOT NULL)</text>
+  <rect x="48" y="184" width="488" height="224" rx="18" fill="#FFFFFF" stroke="#D8DEED" />
+  <text x="70" y="224" font-size="29" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">bookings</text>
+  <text x="275" y="222" font-size="19" font-family="Arial, sans-serif" fill="#5041D9" font-weight="bold">Последний слот</text>
+  <rect x="70" y="244" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="70" y="281" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">slot_id</text>
+  <text x="298" y="281" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="454" y="257" width="56" height="31" rx="7" fill="#DCF7F0" stroke="none" />
+  <text x="469" y="279" font-size="20" font-family="Courier New, monospace" fill="#007868" font-weight="bold">NN</text>
+  <text x="70" y="326" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">team</text>
+  <text x="298" y="326" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">text</text>
+  <rect x="454" y="302" width="56" height="31" rx="7" fill="#DCF7F0" stroke="none" />
+  <text x="469" y="324" font-size="20" font-family="Courier New, monospace" fill="#007868" font-weight="bold">NN</text>
+  <rect x="70" y="349" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="70" y="385" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">В начале список броней пуст.</text>
+  <rect x="556" y="184" width="488" height="224" rx="18" fill="#FFFFFF" stroke="#D8DEED" />
+  <text x="578" y="224" font-size="29" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">score</text>
+  <text x="783" y="222" font-size="19" font-family="Arial, sans-serif" fill="#5041D9" font-weight="bold">Пропавший балл</text>
+  <rect x="578" y="244" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="578" y="281" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">id</text>
+  <text x="806" y="281" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="962" y="257" width="56" height="31" rx="7" fill="#ECEBFF" stroke="none" />
+  <text x="977" y="279" font-size="20" font-family="Courier New, monospace" fill="#5041D9" font-weight="bold">PK</text>
+  <text x="578" y="326" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">points</text>
+  <text x="806" y="326" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="578" y="349" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="578" y="385" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">У участника № 1 есть 10 баллов.</text>
+  <rect x="1064" y="184" width="488" height="224" rx="18" fill="#FFFFFF" stroke="#D8DEED" />
+  <text x="1086" y="224" font-size="29" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">accounts</text>
+  <text x="1291" y="222" font-size="19" font-family="Arial, sans-serif" fill="#5041D9" font-weight="bold">Встречные переводы</text>
+  <rect x="1086" y="244" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="1086" y="281" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">account_id</text>
+  <text x="1314" y="281" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="1470" y="257" width="56" height="31" rx="7" fill="#ECEBFF" stroke="none" />
+  <text x="1485" y="279" font-size="20" font-family="Courier New, monospace" fill="#5041D9" font-weight="bold">PK</text>
+  <text x="1086" y="326" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">balance</text>
+  <text x="1314" y="326" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="1086" y="349" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="1086" y="385" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">На счетах № 1 и № 2 по 100 единиц.</text>
+  <rect x="48" y="430" width="488" height="224" rx="18" fill="#FFFFFF" stroke="#D8DEED" />
+  <text x="70" y="470" font-size="29" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">tickets</text>
+  <text x="275" y="468" font-size="19" font-family="Arial, sans-serif" fill="#5041D9" font-weight="bold">Плавающая цена</text>
+  <rect x="70" y="490" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="70" y="527" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">ticket</text>
+  <text x="298" y="527" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="454" y="503" width="56" height="31" rx="7" fill="#ECEBFF" stroke="none" />
+  <text x="469" y="525" font-size="20" font-family="Courier New, monospace" fill="#5041D9" font-weight="bold">PK</text>
+  <text x="70" y="572" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">price</text>
+  <text x="298" y="572" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="70" y="595" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="70" y="631" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">Билет № 7 стоит 900 рублей.</text>
+  <rect x="556" y="430" width="488" height="224" rx="18" fill="#FFFFFF" stroke="#D8DEED" />
+  <text x="578" y="470" font-size="29" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">requests</text>
+  <text x="783" y="468" font-size="19" font-family="Arial, sans-serif" fill="#5041D9" font-weight="bold">Лишняя заявка</text>
+  <rect x="578" y="490" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="578" y="527" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">id</text>
+  <text x="806" y="527" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">int</text>
+  <rect x="962" y="503" width="56" height="31" rx="7" fill="#ECEBFF" stroke="none" />
+  <text x="977" y="525" font-size="20" font-family="Courier New, monospace" fill="#5041D9" font-weight="bold">PK</text>
+  <text x="578" y="572" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">status</text>
+  <text x="806" y="572" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">text</text>
+  <rect x="578" y="595" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="578" y="631" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">Заявки № 1 и № 2 открыты (open).</text>
+  <rect x="1064" y="430" width="488" height="224" rx="18" fill="#FFFFFF" stroke="#D8DEED" />
+  <text x="1086" y="470" font-size="29" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">shift</text>
+  <text x="1291" y="468" font-size="19" font-family="Arial, sans-serif" fill="#5041D9" font-weight="bold">Пустая смена</text>
+  <rect x="1086" y="490" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="1086" y="527" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">doctor</text>
+  <text x="1314" y="527" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">text</text>
+  <rect x="1470" y="503" width="56" height="31" rx="7" fill="#ECEBFF" stroke="none" />
+  <text x="1485" y="525" font-size="20" font-family="Courier New, monospace" fill="#5041D9" font-weight="bold">PK</text>
+  <text x="1086" y="572" font-size="23" font-family="Courier New, monospace" fill="#171E37" font-weight="bold">on_call</text>
+  <text x="1314" y="572" font-size="22" font-family="Courier New, monospace" fill="#475570" font-weight="normal">boolean</text>
+  <rect x="1086" y="595" width="444" height="1" rx="0" fill="#D8DEED" stroke="none" />
+  <text x="1086" y="631" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">Оба врача, A и B, на дежурстве.</text>
+  <rect x="48" y="677" width="1504" height="159" rx="19" fill="#20254B" stroke="none" />
+  <text x="72" y="718" font-size="26" font-family="Arial, sans-serif" fill="#FFFFFF" font-weight="bold">Для bookings выбирают одно из трёх правил</text>
+  <text x="72" y="768" font-size="23" font-family="Arial, sans-serif" fill="#CDC9FF" font-weight="bold">Без ограничения</text>
+  <text x="72" y="805" font-size="20" font-family="Arial, sans-serif" fill="#FFFFFF" font-weight="normal">Можно повторить любую бронь.</text>
+  <text x="580" y="768" font-size="23" font-family="Courier New, monospace" fill="#CDC9FF" font-weight="bold">UNIQUE (slot_id, team)</text>
+  <text x="580" y="805" font-size="20" font-family="Arial, sans-serif" fill="#FFFFFF" font-weight="normal">Другая команда может занять то же место.</text>
+  <text x="1088" y="768" font-size="23" font-family="Courier New, monospace" fill="#8EE8D7" font-weight="bold">UNIQUE (slot_id)</text>
+  <text x="1088" y="805" font-size="20" font-family="Arial, sans-serif" fill="#FFFFFF" font-weight="normal">На одно место допустима одна бронь.</text>
+  <text x="48" y="874" font-size="20" font-family="Arial, sans-serif" fill="#475570" font-weight="normal">Между опытами нет внешних ключей. Поля без отметок PK и NN допускают NULL.</text>
+</svg>
