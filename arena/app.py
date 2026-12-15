@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import mentor, practice
+from . import mentor, practice, engines, accounts
 from .engine import experiment
 from .mentor import Experiment, Question
 
@@ -144,17 +144,56 @@ def home():
     return FileResponse(WEB / "practice.html")
 
 
+app.include_router(accounts.router)
+
 practice_slots = BoundedSemaphore(4)
 
 
 @app.post("/api/practice")
-def practice_run(q: practice.Attempt):
+def practice_run(q: practice.Attempt, request: Request):
     if not practice_slots.acquire(blocking=False):
         raise HTTPException(429, "Все места заняты, попробуй через несколько секунд.")
     try:
-        return practice.check(q)
+        result = practice.check(q)
+        if result["ok"]:
+            accounts.record(request, q.engine, q.lesson)
+        return result
     finally:
         practice_slots.release()
+
+
+@app.post("/api/practice/quiz")
+def quiz(q: practice.Quiz, request: Request):
+    lesson = practice.LESSONS[q.lesson]
+    ok = q.choice == lesson["answer"]
+    if ok:
+        accounts.record(request, q.engine, q.lesson)
+    return {"ok": ok, "note": lesson["feedback"][q.choice]}
+
+
+@app.get("/api/practice/engines")
+def available_engines():
+    return {"versions": engines.versions(), "ai": mentor.configured()}
+
+
+@app.get("/api/practice/examples/{key}")
+def practice_demo(key: str):
+    if key not in engines.EXAMPLES:
+        raise HTTPException(404)
+    with practice_slots:
+        return engines.demo(key, practice.TABLES)
+
+
+@app.post("/api/practice/compare")
+def practice_compare(q: practice.Attempt):
+    with practice_slots:
+        runs = {}
+        for engine in engines.NAMES:
+            try:
+                runs[engine] = practice.check(q.model_copy(update={"engine": engine}))
+            except HTTPException as e:
+                runs[engine] = {"error": e.detail}
+        return {"runs": runs}
 
 
 @app.post("/api/practice/coach")

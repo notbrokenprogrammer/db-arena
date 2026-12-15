@@ -27,7 +27,7 @@ def run(lesson, query):
 def test_home():
     assert "Основы SQL" in client.get("/").text
     assert "Лаборатория" in client.get("/index.html").text
-    assert len(client.get("/course.json").json()["lessons"]) == 10
+    assert len(client.get("/course.json").json()["lessons"]) == 12
 
 
 @pytest.mark.parametrize(
@@ -137,4 +137,6 @@ def test_mentor(database, monkeypatch):
             "message": "Где Лиза?",
         },
     )
-    assert res.json() == {"answer": "Проверь знак сравнения."}
+    assert res.json()["answer"] == "Проверь знак сравнения."
+    assert res.json()["engine"] == "postgres"
+    assert res.json()["sources"][0]["id"] == "filter"

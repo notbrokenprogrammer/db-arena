@@ -40,9 +40,9 @@ const drafts = {},
   chats = {},
   pending = new Set();
 function save() {
-  try {
-    localStorage.setItem("arena-sql-v1", JSON.stringify([...done]));
-  } catch {}
+  const keys = [...done].map((i) => lessons[i].id);
+  if (profile.user) profile.progress[engine] = keys;
+  else storeLocal("arena-course-" + engine, keys);
 }
 function table(headers, rows) {
   return (
@@ -75,7 +75,8 @@ function menu() {
         (({
           0: "<h3>Запросы</h3>",
           4: "<h3>Объединение таблиц</h3>",
-          6: "<h3>Проверь себя</h3>",
+          6: "<h3>Диалекты SQL</h3>",
+          8: "<h3>Проверь себя</h3>",
         })[i] || "") +
         '<a href="#' +
         l.id +
@@ -94,7 +95,7 @@ function menu() {
 function syntax(src) {
   return src
     .split(
-      /(\b(?:SELECT|FROM|WHERE|INSERT|INTO|ORDER|BY|ASC|DESC|ON|JOIN|INNER|LEFT|VALUES|AS)\b|'[^']*'|\b\d+\b)/gi,
+      /(\b(?:SELECT|FROM|WHERE|INSERT|INTO|ORDER|BY|ASC|DESC|ON|JOIN|INNER|LEFT|VALUES|AS|CONCAT|LENGTH|CHAR_LENGTH)\b|'[^']*'|\b\d+\b)/gi,
     )
     .map((w, i) =>
       i % 2
@@ -138,7 +139,8 @@ function empty() {
 function input() {
   edit++;
   diagnostic = null;
-  drafts[idx] = $("query").value;
+  drafts[pathKey()] = $("query").value;
+  if (chats[pathKey()]?.length) coach();
   $("issue").innerHTML = "";
   $("out").innerHTML = empty();
   $("run").disabled = !live;
@@ -191,7 +193,7 @@ function finish() {
         '">К пропущенному заданию ' +
         icon("arrow") +
         "</a>"
-    : '<p>Все десять заданий пройдены. В лаборатории узнай, что произойдёт, если два человека одновременно добавят запись.</p><a class="next" href="index.html?lesson=1">К транзакциям ' +
+    : '<p>Все 12 заданий пройдены. В лаборатории узнай, что произойдёт, если два человека одновременно добавят запись.</p><a class="next" href="index.html?lesson=1">К транзакциям ' +
         icon("arrow") +
         "</a>";
 }
@@ -213,11 +215,26 @@ function quiz(l) {
       )
       .join("") +
     '<div id="answer" aria-live="polite"></div></section>';
-  $("work").onclick = (e) => {
+  $("work").onclick = async (e) => {
     const b = e.target.closest("[data-n]");
     if (!b) return;
     const i = +b.dataset.n,
-      ok = i === l.answer;
+      key = pathKey(),
+      seq = ++edit;
+    let ok = i === l.answer;
+    if (backend) {
+      try {
+        ok = (await request("/quiz", { lesson: l.id, engine, choice: i })).ok;
+      } catch {
+        if (key === pathKey())
+          $("answer").textContent =
+            "Не удалось проверить ответ. Попробуй ещё раз.";
+        return;
+      }
+    }
+    if (seq !== edit || key !== pathKey()) return;
+    $("work").dataset.choice = i;
+
     document.querySelectorAll("[data-n]").forEach((x) => (x.className = ""));
     b.className = ok ? "right" : "wrong";
     $("answer").innerHTML =
@@ -251,10 +268,10 @@ async function run() {
     query = $("query").value,
     lesson = lessons[idx].id;
   $("run").disabled = true;
-  $("out").textContent = "PostgreSQL проверяет запрос…";
+  $("out").textContent = engines[engine] + " проверяет запрос…";
   $("issue").innerHTML = "";
   try {
-    const r = await request("", { lesson, query });
+    const r = await request("", { lesson, query, engine });
     if (id !== edit) return;
     if (r.start != null) {
       const chars = Array.from(query);
@@ -307,11 +324,15 @@ async function run() {
               table(
                 lesson === "add"
                   ? ["id", "title"]
-                  : lesson === "names"
-                    ? ["name"]
-                    : ["inner", "left", "final"].includes(lesson)
-                      ? ["name", "title"]
-                      : ["name", "grade"],
+                  : lesson === "length"
+                    ? ["name", "letters"]
+                    : lesson === "label"
+                      ? ["label"]
+                      : lesson === "names"
+                        ? ["name"]
+                        : ["inner", "left", "final"].includes(lesson)
+                          ? ["name", "title"]
+                          : ["name", "grade"],
                 r.expected,
               ) +
               "</details>")
@@ -327,43 +348,99 @@ async function run() {
   }
 }
 function coach() {
-  const chat = chats[idx] || [];
+  const key = pathKey(),
+    chat = chats[key] || [];
   $("chat").innerHTML =
     chat
       .map(
-        ([q, a]) =>
-          '<p class="question">' + esc(q) + "</p><p>" + esc(a) + "</p>",
+        ({ q, a, sources, sql }) =>
+          '<p class="question">' +
+          esc(q) +
+          "</p><p>" +
+          (sql !== ($("query")?.value || "")
+            ? "<em>К прошлой версии запроса</em><br>"
+            : "") +
+          esc(a) +
+          "</p>" +
+          (sources?.length
+            ? "<details><summary>Из справочника курса</summary>" +
+              sources
+                .map(
+                  (c) =>
+                    "<p><strong>" +
+                    esc(c.title) +
+                    "</strong><br>" +
+                    esc(c.text) +
+                    "</p>",
+                )
+                .join("") +
+              "</details>"
+            : ""),
       )
       .join("") +
-    (pending.has(idx)
-      ? "<p>Qwen разбирает запрос… Можно продолжать решать.</p>"
-      : "");
-  $("send").disabled = !ai || pending.has(idx);
+    (pending.has(key) ? '<p class="thinking">Qwen разбирает задачу…</p>' : "");
+  $("chat").scrollTop = $("chat").scrollHeight;
+  $("send").disabled = pending.has(key);
+  $("fast").disabled = pending.has(key);
 }
 async function ask(e) {
   e.preventDefault();
-  const i = idx,
+  const key = pathKey(),
+    l = lessons[idx],
     message = $("message").value.trim(),
-    query = $("query").value;
-  if (!message || pending.has(i) || !ai) return;
+    query = $("query")?.value || "";
+  if (!message || pending.has(key)) return;
+  const prev = chats[key]?.at(-1);
   $("message").value = "";
-  pending.add(i);
+  pending.add(key);
   coach();
-  let answer;
+  let reply;
   try {
-    answer = (
-      await request("/coach", { lesson: lessons[i].id, message, query })
-    ).answer;
+    if (!ai) throw Error("offline");
+    reply = await request("/coach", {
+      lesson: l.id,
+      engine,
+      query,
+      message,
+      choice:
+        l.options && $("work").dataset.choice !== undefined
+          ? Number($("work").dataset.choice)
+          : null,
+      previous: prev?.sources ? (prev.q + " " + prev.a).slice(0, 550) : "",
+    });
   } catch {
-    answer = "Qwen сейчас не ответил. Подсказка к задаче — " + lessons[i].hint;
+    reply = {
+      answer:
+        (ai ? "Qwen не ответил. " : "") +
+        "Подсказка курса. " +
+        (l.hint || l.explain),
+    };
   }
-  (chats[i] ??= []).push([message, answer]);
-  pending.delete(i);
-  if (i === idx) {
-    coach();
-    if (query !== $("query").value)
-      $("chat").lastElementChild.prepend("Для предыдущей версии запроса. ");
-  }
+  (chats[key] ??= []).push({
+    q: message,
+    a: reply.answer,
+    sources: reply.sources,
+    sql: query,
+  });
+  pending.delete(key);
+  if (pathKey() === key && $("chat")) coach();
+}
+function mountCoach(l) {
+  $("work").insertAdjacentHTML(
+    "beforeend",
+    `<section class="panel coach"><div class="coachTitle"><h2>${icon("magic")}${ai ? "Наставник Qwen" : "Подсказки курса"}</h2><button id="fast">${l.options ? "Объясни правило" : "Разбери запрос"} ↗</button></div><div id="chat" aria-live="polite"></div>
+ <form id="ask"><input id="message" aria-label="Вопрос наставнику" placeholder="${l.options ? "Как рассуждать в этой задаче?" : "Почему получился такой результат?"}" maxlength="500" required><button id="send" aria-label="Отправить вопрос">${icon("send")}</button></form>
+ <small>${ai ? "Qwen получит вопрос, предыдущую реплику, задание, SQL и результат проверки. Не вводи личные данные." : "Для чата подключи Qwen на сервере. Подсказки работают и без ключа."}</small></section>`,
+  );
+  $("ask").hidden = !ai;
+  $("ask").onsubmit = ask;
+  $("fast").onclick = (e) => {
+    $("message").value = l.options
+      ? "Объясни правило на похожем примере."
+      : "Проверь мой запрос и объясни следующий шаг.";
+    ask(e);
+  };
+  coach();
 }
 function openLesson() {
   edit++;
@@ -376,7 +453,7 @@ function openLesson() {
   $("menu").open = innerWidth > 920;
   menu();
   $("stage").innerHTML =
-    '<div class="eyebrow">Школьный фестиваль <span>/</span> Задание ' +
+    '<section class="brief"><div class="eyebrow">Школьный фестиваль <span>/</span> Задание ' +
     (idx + 1) +
     " из " +
     lessons.length +
@@ -387,7 +464,7 @@ function openLesson() {
     (l.options
       ? ""
       : ' <button class="jump" id="jump">К редактору ↓</button>') +
-    '</p><div class="columns"><div class="context"><section class="panel learn"><h2>' +
+    '</p></section><div class="columns"><div class="context"><section class="panel learn"><h2>' +
     icon("book") +
     "Как это работает</h2><p>" +
     esc(l.rule) +
@@ -399,30 +476,33 @@ function openLesson() {
   showTables(l);
   if (l.options) {
     quiz(l);
+    mountCoach(l);
     window.scrollTo(0, 0);
     return;
   }
   $("work").innerHTML =
-    `<section class="editor"><div class="editorTitle"><strong>${icon("code")}Редактор SQL</strong><button id="reset">${icon("reset")}${l.starter ? "Вернуть пример" : "Очистить"}</button></div>
+    `<section class="editor"><div class="editorTitle"><strong>${icon("code")}<span>Редактор SQL</span> <small>${engines[engine]} ${esc(versions[engine] || "")}</small></strong><button id="reset">${icon("reset")}${l.starter ? "Вернуть пример" : "Очистить"}</button></div>
  <div id="issue" aria-live="polite"></div>
  <div class="surface"><pre id="numbers" aria-hidden="true"></pre><pre id="mirror" aria-hidden="true"></pre><textarea id="query" aria-label="Твой SQL-запрос" maxlength="1000" spellcheck="false" wrap="off" autocapitalize="off" autocorrect="off"></textarea></div>
- <div class="actions"><button id="hint">${icon("bulb")}Подсказка</button><button id="run">${icon("play")}Проверить</button></div></section>
+ <div class="actions"><button id="hint">${icon("bulb")}Подсказка</button><button id="myCompare" title="Проверить в трёх СУБД">Сравнить</button><button id="run">${icon("play")}Проверить</button></div></section>
  <div id="hintText" hidden></div>
  <section class="panel result" id="out" aria-live="polite">${empty()}</section>
- <section class="panel coach"><h2>${icon("magic")}Спроси Qwen</h2><div id="chat" aria-live="polite"></div>
- <form id="ask"><input id="message" aria-label="Вопрос наставнику" placeholder="Где ошибка в запросе?" maxlength="500" required><button id="send" aria-label="Отправить вопрос">${icon("send")}</button></form>
- <small>${ai ? "Qwen получит вопрос, запрос и результат проверки. Не вводи личные данные." : "Наставник доступен на локальном сервере с ключом Qwen."}</small></section>`;
+`;
+  $("myCompare").onclick = () =>
+    showDemo($("query").value.trim() ? "mine" : "bytes");
+  $("myCompare").disabled = !backend;
+  mountCoach(l);
   $("run").disabled = !live;
   if (!live)
     $("work").insertAdjacentHTML(
       "afterbegin",
-      '<div class="alert">Для проверки нужен локальный сервер DB Arena с PostgreSQL. Пока доступны примеры, подсказки и три задания для самопроверки.</div>',
+      '<div class="alert">Эта СУБД недоступна. Выбери подключённую базу вверху экрана или запусти сервер DB Arena.</div>',
     );
   $("jump").onclick = () => {
     $("work").scrollIntoView({ block: "start" });
     $("query").focus({ preventScroll: true });
   };
-  $("query").value = drafts[idx] ?? l.starter;
+  $("query").value = drafts[pathKey()] ?? l.starter;
   if (!l.starter) $("query").placeholder = "Напиши свой запрос…";
   paint();
   $("query").oninput = input;
@@ -443,8 +523,7 @@ function openLesson() {
     $("hintText").hidden = !$("hintText").hidden;
   };
   $("run").onclick = run;
-  $("ask").onsubmit = ask;
-  coach();
+
   window.scrollTo(0, 0);
 }
 async function start() {
@@ -458,36 +537,14 @@ async function start() {
   $("help").onclick = () => $("guide").showModal();
   try {
     const data = await (await fetch("course.json")).json();
-    lessons = data.lessons;
+    sourceLessons = data.lessons;
     tables = data.tables;
   } catch {
+    $("workspace").hidden = false;
+    document.body.classList.remove("boot");
     $("stage").textContent = "Открой курс через локальный сервер DB Arena.";
     return;
   }
-  try {
-    const a = await (
-      await fetch("/api/status", { signal: AbortSignal.timeout(4500) })
-    ).json();
-    live = a.live;
-    ai = live && a.ai;
-  } catch {}
-  $("status").className = live ? "live" : "";
-  $("status").textContent = live ? "PostgreSQL подключён" : "Режим просмотра";
-  try {
-    done = new Set(
-      JSON.parse(localStorage.getItem("arena-sql-v1") || "[]").filter(
-        (i) => Number.isInteger(i) && lessons[i],
-      ),
-    );
-  } catch {}
-  window.onhashchange = openLesson;
-  matchMedia("(min-width: 921px)").onchange = (e) => {
-    $("menu").open = e.matches;
-  };
-  $("list").onclick = (e) => {
-    if (e.target.closest("a")?.hash === location.hash && innerWidth <= 920)
-      $("menu").open = false;
-  };
-  openLesson();
+  await portal();
 }
 start();

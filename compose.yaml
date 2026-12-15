@@ -17,9 +17,28 @@ services:
       interval: 3s
       timeout: 2s
       retries: 20
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: db_arena
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    command: ["--skip-networking", "--mysqlx=0", "--socket=/var/run/mysqld/mysql.sock", "--innodb-buffer-pool-size=64M", "--skip-log-bin"]
+    network_mode: none
+    tmpfs:
+      - /var/lib/mysql
+    volumes:
+      - mysql_socket:/var/run/mysqld
+      - ./scripts/mysql.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql --socket=/var/run/mysqld/mysql.sock -u student db_arena -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
   app:
     build: .
     environment:
+      ARENA_PROFILE_DIR: /profiles
+      ARENA_MYSQL_SOCKET: /var/run/mysqld/mysql.sock
       ARENA_DSN: host=/var/run/postgresql user=lab_runner dbname=db_arena
       QWEN_API_KEY: ${QWEN_API_KEY:-}
       QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
@@ -27,8 +46,14 @@ services:
     ports: ["127.0.0.1:${ARENA_PORT:-8000}:8000"]
     volumes:
       - pg_socket:/var/run/postgresql:ro
+      - mysql_socket:/var/run/mysqld:ro
+      - profiles:/profiles
     depends_on:
+      mysql:
+        condition: service_healthy
       postgres:
         condition: service_healthy
 volumes:
+  profiles:
+  mysql_socket:
   pg_socket:

@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY arena arena
 COPY docs docs
+RUN mkdir -p /profiles && chown 10001:10001 /profiles
 USER 10001:10001
 EXPOSE 8000
 CMD ["python", "-m", "arena"]
