@@ -45,7 +45,9 @@ SYSTEM = """Ты наставник по транзакциям PostgreSQL. От
 Не раскрывай готовый ответ или SQL. Обсуждай только факты из журнала. Если журнала нет, объясни правило и порядок действий из условия, затем задай вопрос о конкретном шаге. Не проси угадать ответ.
 Пиши названия стратегий, не показывай технические коды и имена инструментов.
 Верни только JSON {"question":"Объяснение. Вопрос?"}, до 400 символов, без markdown, кода и ссылок.
-Если есть журнал и пользователь просит сравнить, добавь поле "compare_run" с объектом {"variant":2,"order":"ab"}.
+"""
+
+COMPARE = """Если есть журнал и пользователь просит сравнить, добавь поле "compare_run" с объектом {"variant":2,"order":"ab"}.
 Измени ровно один параметр текущего опыта. variant — индекс стратегии, order — ab (A первая), ba (B первая) или serial (по очереди).
 Не предсказывай итог сравнения. Его вычислит база данных."""
 
@@ -124,7 +126,7 @@ def guide(q, run, execute):
         "сообщение": q.message,
     }
     messages = [
-        {"role": "system", "content": SYSTEM},
+        {"role": "system", "content": SYSTEM + COMPARE if run else SYSTEM},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
     hint = Hint.model_validate_json(completion(messages))
@@ -132,9 +134,13 @@ def guide(q, run, execute):
     if not text.endswith("?"):
         raise ValueError("A question was expected")
     comparison = None
-    if params := hint.compare_run:
-        if not run or (params.variant != q.variant) + (params.order != q.order) != 1:
-            raise ValueError("Not a controlled comparison")
+    # An unsolicited comparison must not discard a valid explanation.
+    params = hint.compare_run
+    if (
+        run
+        and params
+        and (params.variant != q.variant) + (params.order != q.order) == 1
+    ):
         comparison = execute(Experiment(case=q.case, **params.model_dump()))
     return {"question": text, "comparison": comparison}
 

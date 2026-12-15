@@ -172,7 +172,12 @@ def test_mentor(monkeypatch, database):
 
 def test_mentor_rejects_uncontrolled_comparison(monkeypatch, database):
     data = fake_ai(monkeypatch, '{"variant":1,"order":"serial"}')
-    assert client.post("/api/coach", json=data).status_code == 502
+    response = client.post("/api/coach", json=data)
+    assert response.status_code == 200
+    assert response.json() == {
+        "question": "Что случилось на шаге два?",
+        "comparison": None,
+    }
 
 
 def test_invalid_response(monkeypatch):
@@ -248,6 +253,6 @@ def test_missing_journal(monkeypatch):
         "completion",
         lambda messages: '{"question":"Сравним стратегии?","compare_run":{"variant":2,"order":"ab"}}',
     )
-    assert (
-        client.post("/api/coach", json=spec | {"message": "Сравни"}).status_code == 502
-    )
+    response = client.post("/api/coach", json=spec | {"message": "Сравни"})
+    assert response.status_code == 200
+    assert response.json() == {"question": "Сравним стратегии?", "comparison": None}
