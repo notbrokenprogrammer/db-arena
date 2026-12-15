@@ -59,12 +59,57 @@ function Coach({ l, chat, saveChat, query, engine, env, user, login, choice }) {
   const [message, set] = useState("");
   const bottom = useRef();
   const waiting = chat.at(-1)?.loading;
-  const locked = env.ai_daily && !user;
+  const [quota, setQuota] = useState(null);
+  const [blocked, block] = useState("");
+  const [delay, delayUntil] = useState(0);
+  const sending = useRef(false);
+  const locked = env.ai && !user;
+  const paused = delay > Date.now();
+  const unavailable = !env.ai || locked || blocked || quota?.remaining === 0;
+  useEffect(() => {
+    if (!env.ai || !user) return;
+    let active = true;
+    let reset;
+    async function refresh() {
+      try {
+        const data = await api("practice/quota");
+        if (!active) return;
+        block("");
+        setQuota(data);
+        clearTimeout(reset);
+        reset = setTimeout(
+          refresh,
+          Math.max(60000, data.resets * 1000 - Date.now() + 1500),
+        );
+      } catch (error) {
+        if (active && [401, 403, 503].includes(error.status))
+          block(error.message);
+      }
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearTimeout(reset);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [env.ai, user, waiting]);
+  useEffect(() => {
+    if (!delay) return;
+    const timer = setTimeout(
+      () => delayUntil(0),
+      Math.max(0, delay - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [delay]);
   useEffect(() => {
     bottom.current.scrollTop = bottom.current.scrollHeight;
   }, [chat]);
   async function send(text) {
-    if (!text.trim() || waiting || locked || !env.ai) return;
+    if (!text.trim() || waiting || sending.current || paused || unavailable)
+      return;
+    sending.current = true;
+    const started = Date.now();
     const prev = chat.findLast((t) => t.sources);
     set("");
     saveChat([...chat, { q: text, loading: true }]);
@@ -79,9 +124,16 @@ function Coach({ l, chat, saveChat, query, engine, env, user, login, choice }) {
         previous: prev ? (prev.q + " " + prev.answer).slice(0, 550) : "",
       });
     } catch (e) {
+      if (e.retryAfter)
+        delayUntil(Date.now() + Math.min(e.retryAfter, 5) * 1000);
       result = {
         answer: e.message + " Подсказка курса. " + (l.hint || l.explain),
       };
+    }
+    sending.current = false;
+    if (result.quota) {
+      setQuota(result.quota);
+      delayUntil(started + 5000);
     }
     saveChat([...chat, { q: text, ...result, query }]);
   }
@@ -111,7 +163,7 @@ function Coach({ l, chat, saveChat, query, engine, env, user, login, choice }) {
             {m.loading ? (
               <div className="thinking">
                 <Busy />
-                Разбираю задачу. Это может занять до двух минут.
+                Разбираю задачу. Ответ появится здесь.
               </div>
             ) : (
               <motion.div
@@ -138,12 +190,15 @@ function Coach({ l, chat, saveChat, query, engine, env, user, login, choice }) {
           </div>
         ))}
       </div>
-      {!env.ai || locked ? (
+      {unavailable ? (
         <>
           <p>
             {locked
               ? "Войди в профиль, чтобы обсудить задачу."
-              : "Чат сейчас недоступен. Воспользуйся подсказкой курса."}
+              : blocked ||
+                (quota?.remaining === 0
+                  ? "На сегодня вопросы закончились. Лимит обновится в 03:00 по Москве."
+                  : "Чат сейчас недоступен. Воспользуйся подсказкой курса.")}
           </p>
           {locked && (
             <button className="cta" onClick={login}>
@@ -154,13 +209,26 @@ function Coach({ l, chat, saveChat, query, engine, env, user, login, choice }) {
         </>
       ) : (
         <>
+          <small role="status" className="coachQuota">
+            {quota
+              ? "Осталось вопросов на сегодня — " +
+                quota.remaining +
+                " из " +
+                quota.limit
+              : "До " + env.ai_daily + " вопросов в сутки"}
+            {paused && !waiting && " · Подожди пару секунд"}
+          </small>
           <div className="presets">
             {[
               "Объясни проще",
               l.options ? "Разбери мой выбор" : "Где ошибка?",
               "Дай похожий пример",
             ].map((t) => (
-              <button key={t} disabled={waiting} onClick={() => send(t)}>
+              <button
+                key={t}
+                disabled={waiting || paused}
+                onClick={() => send(t)}
+              >
                 {t}
               </button>
             ))}
@@ -184,19 +252,15 @@ function Coach({ l, chat, saveChat, query, engine, env, user, login, choice }) {
             <button
               className="cta"
               aria-label="Отправить"
-              disabled={waiting || !message.trim()}
+              disabled={waiting || paused || !message.trim()}
             >
               <ArrowUp />
             </button>
           </form>
           <small>
             Qwen получит вопрос, предыдущую реплику, задание, запрос и результат
-            проверки. Не вводи личные данные.{" "}
-            {env.ai_daily
-              ? "До " +
-                env.ai_daily +
-                " запросов в сутки на профиль, включая неудачные попытки."
-              : ""}
+            проверки. Не вводи личные данные. Попытки учитываются и при сбое
+            Qwen. Обновление в 03:00 по Москве.
           </small>
         </>
       )}

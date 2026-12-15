@@ -81,6 +81,7 @@ function Auth({
     [visible, show] = useState(false);
   async function send(e) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     const data = new FormData(e.currentTarget);
@@ -148,6 +149,22 @@ function Auth({
                 ? "Используй псевдоним. Прогресс сохранится в профиле."
                 : "Продолжай с того места, где остановился."}
           </p>
+          {telegram && (
+            <div className="tgEntry">
+              <Telegram
+                mode="access"
+                done={enter}
+                engine={engine}
+                disabled={busy}
+                onBusy={setBusy}
+              />
+              <small>
+                При первом входе создадим профиль с псевдонимом. Уже есть
+                профиль? Войди по паролю и привяжи Telegram в настройках.
+              </small>
+              <div className="authOr">или по паролю</div>
+            </div>
+          )}
           <form id="accountForm" onSubmit={send}>
             <label htmlFor="loginName">Логин</label>
             <input
@@ -205,7 +222,11 @@ function Auth({
               <ArrowRight />
             </button>
           </form>
-          {!sign && telegram && <Telegram mode="login" done={enter} />}
+          {!telegram && (
+            <small className="tgUnavailable">
+              Вход через Telegram пока не подключён.
+            </small>
+          )}
           <button id="guest" disabled={busy} onClick={close}>
             Продолжить без регистрации
           </button>
@@ -353,7 +374,11 @@ export default function Page() {
   const active = mode === "games",
     user = profile.user;
   const done = (user ? profile.progress : guestProgress)?.[engine] || [];
+  const revision = useRef(0);
+  const currentRevision = revision.current;
   function enter(account) {
+    revision.current++;
+    store("arena-session-change", Date.now());
     if (account.engine && !location.hash)
       setEngine(
         drafts["/" + engine + "/" + route.index] !== undefined
@@ -448,14 +473,19 @@ export default function Page() {
       go((prev) => readRoute(prev.index));
       window.scrollTo(0, 0);
     }
+    function sessionChange(event) {
+      if (event.key === "arena-session-change") location.reload();
+    }
+    window.addEventListener("storage", sessionChange);
     window.addEventListener("hashchange", change);
     return () => {
       closed = true;
+      window.removeEventListener("storage", sessionChange);
       window.removeEventListener("hashchange", change);
     };
   }, []);
   function complete(id) {
-    if (done.includes(id)) return;
+    if (currentRevision !== revision.current || done.includes(id)) return;
     const next = [...done, id];
     if (user)
       setProfile((p) => ({
@@ -512,7 +542,10 @@ export default function Page() {
             select={applyPalette}
             profile={profile}
             telegram={env.telegram_id}
-            update={setProfile}
+            update={(next) => {
+              setProfile(next);
+              store("arena-session-change", Date.now());
+            }}
           />
         )}
         {auth ? (
@@ -633,6 +666,7 @@ export default function Page() {
                     revise={(text) => draft((d) => ({ ...d, [key]: text }))}
                     chat={threads[key] || []}
                     saveChat={(msg) =>
+                      currentRevision === revision.current &&
                       updateChat((t) => ({ ...t, [key]: msg }))
                     }
                   />

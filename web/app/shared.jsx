@@ -41,7 +41,7 @@ export async function api(path, data, signal) {
           body: JSON.stringify(data),
         }),
     signal:
-      signal || AbortSignal.timeout(path.includes("coach") ? 132000 : 12000),
+      signal || AbortSignal.timeout(path.includes("coach") ? 99000 : 12000),
   }).catch(() => {
     throw Error("Сервер не ответил. Проверь подключение и повтори попытку.");
   });
@@ -55,7 +55,10 @@ export async function api(path, data, signal) {
             ? "Слишком много запросов. Повтори через несколько секунд."
             : "Не удалось выполнить запрос. Попробуй ещё раз.",
       ),
-      { status: res.status },
+      {
+        status: res.status,
+        retryAfter: Number(res.headers.get("Retry-After")) || 0,
+      },
     );
   return body;
 }

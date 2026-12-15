@@ -114,6 +114,9 @@ def test_local_profile(client, tmp_path):
 
 
 def test_local_retrieval(client, monkeypatch):
+    assert client.post(
+        "/api/account/signup", json={"name": "Ada", "password": "testing-only"}
+    ).is_success
     monkeypatch.setenv("QWEN_API_KEY", "test-only")
 
     def reply(messages):
@@ -121,7 +124,7 @@ def test_local_retrieval(client, monkeypatch):
         assert context["СУБД"] == "SQLite"
         assert context["предыдущий диалог"] == "Посмотрим на имя"
         assert any("SQLite" in entry["text"] for entry in context["справка"])
-        return "Три буквы."
+        return mentor.Reply("Три буквы.")
 
     monkeypatch.setattr(mentor, "completion", reply)
     q = practice.Ask(
@@ -163,9 +166,11 @@ def test_public_ai_limits(tmp_path, monkeypatch):
     monkeypatch.setenv("ARENA_PROFILE_DIR", str(tmp_path))
     monkeypatch.setenv("ARENA_PUBLIC", "1")
     monkeypatch.setattr(mentor, "configured", lambda: True)
-    monkeypatch.setattr(practice, "help_sql", lambda q: {"answer": "test"})
-    monkeypatch.setattr(accounts, "USER_DAILY", 1)
-    monkeypatch.setattr(accounts, "SITE_DAILY", 2)
+    monkeypatch.setattr(
+        mentor, "completion", lambda messages: mentor.Reply("test", 100)
+    )
+    monkeypatch.setenv("QWEN_USER_DAILY", "1")
+    monkeypatch.setenv("QWEN_SITE_DAILY", "2")
     client = TestClient(app, base_url="https://testserver", headers={"X-Arena": "1"})
     payload = {"lesson": "names", "engine": "sqlite", "query": "", "message": "Как?"}
 

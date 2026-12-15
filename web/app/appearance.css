@@ -341,3 +341,60 @@ dialog {
 [data-theme="night"] input::placeholder {
   color: #9baac0;
 }
+
+.tgEntry {
+  margin: -14px 0 16px;
+}
+.tgEntry .secondary.telegram {
+  background: var(--soft);
+  color: var(--accent);
+  margin-bottom: 9px;
+}
+.tgEntry .secondary.telegram:hover {
+  border-color: var(--accent);
+}
+.tgAction label {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+}
+.tgAction input {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.tgAction small,
+.tgEntry small,
+.tgUnavailable {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.tgAction small[role="alert"] {
+  color: var(--error);
+}
+.authOr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 16px 0;
+}
+.authOr:before,
+.authOr:after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+.tgUnavailable {
+  text-align: center;
+  margin-top: 12px;
+}

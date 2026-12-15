@@ -16,13 +16,12 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .engines import Engine
+from . import guard
 
 router = APIRouter(prefix="/api/account")
 TTL = 30 * 24 * 3600
 COOKIE = "arena_user"
 slots = BoundedSemaphore(2)
-USER_DAILY = 10
-SITE_DAILY = 100
 
 
 def public():
@@ -38,9 +37,21 @@ def connection():
         CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY, display TEXT, salt BLOB, verifier BLOB, engine TEXT);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, login TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS ai_usage(day INTEGER, login TEXT, hits INTEGER, PRIMARY KEY(day,login));
+        CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, creator TEXT, state TEXT NOT NULL, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS guard_secret(id INTEGER PRIMARY KEY, secret BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS attempts(bucket TEXT NOT NULL, expires REAL NOT NULL);
+        CREATE INDEX IF NOT EXISTS attempts_expires ON attempts(expires);
+        CREATE INDEX IF NOT EXISTS attempts_bucket ON attempts(bucket);
+        CREATE TABLE IF NOT EXISTS ai_calls(id TEXT PRIMARY KEY, started REAL NOT NULL, login TEXT NOT NULL,
+            network TEXT NOT NULL, fingerprint TEXT NOT NULL, status TEXT NOT NULL, charge INTEGER NOT NULL, used INTEGER);
+        CREATE INDEX IF NOT EXISTS ai_calls_started ON ai_calls(started);
+        CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
+        CREATE INDEX IF NOT EXISTS sessions_login ON sessions(login);
+        CREATE INDEX IF NOT EXISTS rooms_expiry ON rooms(expires);
+        CREATE INDEX IF NOT EXISTS rooms_creator ON rooms(creator);
         CREATE TABLE IF NOT EXISTS telegram_links(login TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE);
         CREATE TABLE IF NOT EXISTS telegram_challenges(nonce TEXT PRIMARY KEY, session TEXT NOT NULL, expires INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, creator TEXT, state TEXT NOT NULL, expires INTEGER NOT NULL);
+
         CREATE TABLE IF NOT EXISTS progress(login TEXT, engine TEXT, lesson TEXT, PRIMARY KEY(login, engine,lesson));
         """)
         yield db
@@ -68,35 +79,28 @@ def identify(db, request):
     return row[0] if row else None
 
 
-def reserve_ai(request):
-    """Count attempts across workers and restarts, by UTC day."""
-    with connection() as db:
-        db.execute("BEGIN IMMEDIATE")
-        login = identify(db, request)
-        if not login:
-            raise HTTPException(401, "Войди в профиль, чтобы спросить Qwen.")
-        day = int(time.time()) // 86400
-        db.execute("DELETE FROM ai_usage WHERE day < ?", (day,))
-        total, user = db.execute(
-            "SELECT COALESCE(SUM(hits),0), COALESCE(SUM(hits) FILTER (WHERE login=?),0) FROM ai_usage WHERE day=?",
-            (login, day),
-        ).fetchone()
-        if total >= SITE_DAILY or user >= USER_DAILY:
-            raise HTTPException(
-                429,
-                "Дневной лимит Qwen исчерпан. Новые запросы доступны с 03:00 по Москве.",
-            )
-        db.execute(
-            "INSERT INTO ai_usage VALUES(?,?,1) ON CONFLICT(day,login) DO UPDATE SET hits=hits+1",
-            (day, login),
-        )
+def password_key(password, salt):
+    return hashlib.scrypt(
+        password.encode(), salt=salt, n=2**15, r=8, p=2, maxmem=64 * 1024 * 1024
+    )
+
+
+def password_matches(row, password):
+    # Telegram-only accounts and missing users still pay the same scrypt cost.
+    salt = row[0] if row and row[0] else secrets.token_bytes(16)
+    key = password_key(password, salt)
+    return bool(row and row[1] and hmac.compare_digest(key, row[1]))
+
+
+def signup_limit(request):
+    guard.throttle(request, ("signup", 8, 3600), ("signup-day", 16, 86400))
 
 
 def summary(db, login):
     if not login:
         return {"user": None}
-    display, engine = db.execute(
-        "SELECT display,engine FROM users WHERE login=?", (login,)
+    display, engine, has_password = db.execute(
+        "SELECT display,engine,verifier IS NOT NULL FROM users WHERE login=?", (login,)
     ).fetchone()
     progress = {}
     for e, key in db.execute(
@@ -107,7 +111,11 @@ def summary(db, login):
         "SELECT 1 FROM telegram_links WHERE login=?", (login,)
     ).fetchone()
     return dict(
-        user=display, engine=engine, progress=progress, telegram_linked=bool(linked)
+        user=display,
+        engine=engine,
+        progress=progress,
+        telegram_linked=bool(linked),
+        has_password=bool(has_password),
     )
 
 
@@ -155,24 +163,21 @@ def account(
         )
     if len(data.password) < 8 or not data.password.strip():
         raise HTTPException(422, "Используй пароль длиной от 8 до 128 символов.")
+    login = name.casefold()
+    if mode == "signup":
+        signup_limit(request)
+    else:
+        guard.throttle(request, ("login", 20, 300), ("login-name", 10, 300, login))
     if not slots.acquire(False):
         raise HTTPException(429, "Повтори вход через несколько секунд.")
     try:
-        login = name.casefold()
         with connection() as db:
             row = db.execute(
                 "SELECT salt,verifier FROM users WHERE login=?", (login,)
             ).fetchone()
-            salt = row[0] if row else secrets.token_bytes(16)
-            key = hashlib.scrypt(
-                data.password.encode(),
-                salt=salt,
-                n=2**15,
-                r=8,
-                p=2,
-                maxmem=64 * 1024 * 1024,
-            )
             if mode == "signup":
+                salt = secrets.token_bytes(16)
+                key = password_key(data.password, salt)
                 try:
                     db.execute(
                         "INSERT INTO users VALUES(?,?,?,?,?)",
@@ -182,7 +187,7 @@ def account(
                     raise HTTPException(
                         409, "Этот логин занят. Выбери другой или войди."
                     ) from exc
-            elif not row or not hmac.compare_digest(key, row[1]):
+            elif not password_matches(row, data.password):
                 raise HTTPException(401, "Проверь логин и пароль.")
             return start_session(db, login, request, response)
     finally:
@@ -199,12 +204,21 @@ def start_session(db, login, request, response):
         "INSERT INTO sessions VALUES (?,?,?)",
         (digest(token), login, int(time.time()) + TTL),
     )
+    db.execute(
+        """DELETE FROM sessions WHERE login=? AND rowid NOT IN
+                (SELECT rowid FROM sessions WHERE login=? ORDER BY rowid DESC LIMIT 8)""",
+        (login, login),
+    )
+    set_cookie(response, request, token, TTL)
+    return summary(db, login)
+
+
+def set_cookie(response, request, token, lifetime):
     response.set_cookie(
         COOKIE,
         token,
-        max_age=TTL,
+        max_age=lifetime,
         httponly=True,
         samesite="strict",
         secure=public() or request.url.scheme == "https",
     )
-    return summary(db, login)

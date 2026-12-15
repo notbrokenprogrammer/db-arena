@@ -47,6 +47,11 @@ export function SettingsButton({ open }) {
 }
 export function Settings({ close, select, telegram, profile, update, guide }) {
   const { theme, kind, pick } = useContext(Appearance);
+  const mode = !profile.telegram_linked
+    ? "link"
+    : profile.has_password
+      ? "unlink"
+      : "password";
   return (
     <Modal close={close}>
       <h2>Настройки</h2>
@@ -94,16 +99,21 @@ export function Settings({ close, select, telegram, profile, update, guide }) {
         <div className="linkArea">
           <h3 className="settingsTitle">Вход через Telegram</h3>
           <p>
-            {profile.telegram_linked
-              ? "Профиль связан с Telegram. При отключении завершатся сеансы на других устройствах."
-              : "Привяжи свой Telegram к профилю «" +
+            {mode === "password"
+              ? "Твой логин — «" +
                 profile.user +
-                "», чтобы в следующий раз войти без пароля."}
+                "». Для входа без Telegram задай пароль и подтверди его тем же аккаунтом Telegram. Остальные сеансы завершатся."
+              : profile.telegram_linked
+                ? "Профиль связан с Telegram. При отключении завершатся сеансы на других устройствах."
+                : "Привяжи свой Telegram к профилю «" +
+                  profile.user +
+                  "», чтобы в следующий раз войти без пароля."}
           </p>
-          <Telegram
-            mode={profile.telegram_linked ? "unlink" : "link"}
-            done={update}
-          />
+          {telegram || mode === "unlink" ? (
+            <Telegram key={mode} mode={mode} done={update} />
+          ) : (
+            <small>Подтверждение в Telegram временно недоступно.</small>
+          )}
         </div>
       )}
     </Modal>

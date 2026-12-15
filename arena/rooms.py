@@ -5,18 +5,20 @@ import asyncio
 import json
 import secrets
 import time
-from typing import Literal
+from typing import Literal, Annotated
+from fastapi import Path
 from threading import BoundedSemaphore, Lock
 from fastapi.responses import StreamingResponse
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import accounts, engines, practice
+from . import accounts, engines, practice, guard
 
 router = APIRouter(prefix="/api/rooms")
 alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 capacity = 8
+RoomCode = Annotated[str, Path(pattern=r"^[A-HJ-NP-Z2-9]{6}$")]
 slots = BoundedSemaphore(4)
 
 # Notifications carry no data. Every listener reads its own authenticated view
@@ -27,7 +29,7 @@ listener_lock = Lock()
 
 def notify(code):
     with listener_lock:
-        for loop, event in listeners.get(code, ()):
+        for loop, event, _ in listeners.get(code, ()):
             if not loop.is_closed():
                 loop.call_soon_threadsafe(event.set)
 
@@ -134,11 +136,11 @@ def now():
 @contextmanager
 def session(request, write=False):
     with accounts.connection() as db:
+        if write:
+            db.execute("BEGIN IMMEDIATE")
         login = accounts.identify(db, request)
         if not login:
             raise HTTPException(401, "Войди или создай профиль для игры.")
-        if write:
-            db.execute("BEGIN IMMEDIATE")
         yield db, login
         changed = db.total_changes
     if write and changed and "code" in request.path_params:
@@ -209,6 +211,7 @@ def view(room, login):
 
 @router.post("")
 def create(settings: Settings, request: Request):
+    guard.throttle(request, ("create", 15, 60))
     with session(request, True) as (db, login):
         db.execute("DELETE FROM rooms WHERE expires<=?", (now(),))
         if (
@@ -237,52 +240,72 @@ def create(settings: Settings, request: Request):
 
 
 @router.get("/{code}")
-def state(code: str, request: Request):
+def state(code: RoomCode, request: Request):
     with session(request) as (db, login):
         return view(read(db, code, login), login)
 
 
 @router.get("/{code}/events")
-async def events(code: str, request: Request):
-    await asyncio.to_thread(state, code, request)
+async def events(code: RoomCode, request: Request):
+    def authorize():
+        with session(request) as (db, login):
+            read(db, code, login)
+            return login
+
+    login = await asyncio.to_thread(authorize)
+    signal = asyncio.Event()
+    client = (asyncio.get_running_loop(), signal, login)
+    with listener_lock:
+        if (
+            sum(map(len, listeners.values())) >= 128
+            or sum(
+                1
+                for group in listeners.values()
+                for _, _, name in group
+                if name == login
+            )
+            >= 3
+        ):
+            raise guard.retry("Слишком много открытых вкладок игры.", 10)
+        listeners.setdefault(code, set()).add(client)
 
     async def stream():
-        signal = asyncio.Event()
-        client = (asyncio.get_running_loop(), signal)
-        with listener_lock:
-            listeners.setdefault(code, set()).add(client)
-        try:
-            while True:
-                signal.clear()
-                try:
-                    snapshot = await asyncio.to_thread(state, code, request)
-                except HTTPException:
-                    return
-                yield "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
-                if snapshot["state"] == "finished":
-                    return
-                delay = (
-                    min(12, snapshot["remaining"] / 1000)
-                    if snapshot["remaining"]
-                    else 12
-                )
-                try:
-                    await asyncio.wait_for(signal.wait(), timeout=delay)
-                except TimeoutError:
-                    pass
-        finally:
-            with listener_lock:
-                listeners[code].discard(client)
-                if not listeners[code]:
-                    del listeners[code]
+        while True:
+            signal.clear()
+            try:
+                snapshot = await asyncio.to_thread(state, code, request)
+            except HTTPException:
+                return
+            yield "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
+            if snapshot["state"] == "finished":
+                return
+            delay = (
+                min(12, snapshot["remaining"] / 1000) if snapshot["remaining"] else 12
+            )
+            try:
+                await asyncio.wait_for(signal.wait(), timeout=delay)
+            except TimeoutError:
+                pass
 
-    return StreamingResponse(
+    # Clean up even if the client disconnects before the first event.
+    class RoomStream(StreamingResponse):
+        async def __call__(self, scope, receive, send):
+            try:
+                await super().__call__(scope, receive, send)
+            finally:
+                with listener_lock:
+                    listeners[code].discard(client)
+                    if not listeners[code]:
+                        del listeners[code]
+
+    return RoomStream(
         stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}
     )
 
 
 @router.post("/{code}/join")
-def join(code: str, request: Request):
+def join(code: RoomCode, request: Request):
+    guard.throttle(request, ("join", 30, 60))
     with session(request, True) as (db, login):
         room = read(db, code)
         if login not in room["players"]:
@@ -296,7 +319,7 @@ def join(code: str, request: Request):
 
 
 @router.post("/{code}/start")
-def start(code: str, request: Request):
+def start(code: RoomCode, request: Request):
     with session(request, True) as (db, login):
         room = read(db, code, login)
         if login != room["owner"]:
@@ -316,7 +339,7 @@ def start(code: str, request: Request):
 
 
 @router.post("/{code}/leave")
-def leave(code: str, request: Request):
+def leave(code: RoomCode, request: Request):
     with session(request, True) as (db, login):
         room = read(db, code, login)
         if room["start"]:
@@ -342,10 +365,11 @@ def current(room, login, number):
 
 
 @router.post("/{code}/submit")
-def submit(code: str, q: Submission, request: Request):
+def submit(code: RoomCode, q: Submission, request: Request):
     with session(request) as (db, login):
         room = read(db, code, login)
         task = current(room, login, q.number)
+    guard.throttle(request, ("submit", 40, 60, login))
     if not slots.acquire(False):
         raise HTTPException(429, "Много ответов одновременно. Попробуй ещё раз.")
     try:

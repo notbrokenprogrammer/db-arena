@@ -128,3 +128,13 @@ def test_match_sql(level, engine, monkeypatch):
     for task in rooms.puzzles(level, 8):
         item = practice.Attempt(engine=engine, lesson="names", query=task["sql"])
         assert practice.check(item, task)["ok"]
+
+
+def test_open_stream_limit(players, monkeypatch):
+    a, _, _ = players
+    path = lobby(players)
+    monkeypatch.setattr(
+        rooms, "listeners", {"ABCDEF": {(None, i, "ada") for i in range(3)}}
+    )
+    assert a.get(path + "/events").status_code == 429
+    assert a.get(path).is_success

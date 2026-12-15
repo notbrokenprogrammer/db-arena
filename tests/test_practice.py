@@ -120,14 +120,19 @@ def test_insert_errors(database):
     assert run("add", "insert into clubs(title,id) values ('Кино',4)")["ok"]
 
 
-def test_mentor(database, monkeypatch):
+def test_mentor(database, monkeypatch, tmp_path):
+    monkeypatch.setenv("ARENA_PROFILE_DIR", str(tmp_path))
+    client = TestClient(app, headers={"X-Arena": "1"})
+    assert client.post(
+        "/api/account/signup", json={"name": "Ada", "password": "testing-only"}
+    ).is_success
     monkeypatch.setenv("QWEN_API_KEY", "fake-test")
 
     def reply(messages):
         context = json.loads(messages[1]["content"])
         assert context["результат"] == [["Тимур", 10]]
         assert "Лиза" in context["проверка"]
-        return "Проверь знак сравнения."
+        return mentor.Reply("Проверь знак сравнения.")
 
     monkeypatch.setattr(mentor, "completion", reply)
     res = client.post(
