@@ -122,9 +122,9 @@ function preview() {
 function completed() {
   return !!state.run && state.step === state.run.events.length;
 }
-function save() {
-  if (!solved.includes(id)) {
-    solved.push(id);
+function save(caseId = id) {
+  if (!solved.includes(caseId)) {
+    solved.push(caseId);
     try {
       localStorage.setItem("db-arena-passed-v1", JSON.stringify(solved));
     } catch {}
@@ -202,6 +202,7 @@ function table(headers, rows) {
   return `<table><thead><tr>${headers.map((k) => `<th>${k}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("") : '<tr><td class="empty" colspan="2">Пока нет строк</td></tr>'}</tbody></table>`;
 }
 function drawBoard() {
+  if (lesson) return;
   const c = cases[id],
     r = state.run || preview(),
     end = completed();
@@ -315,7 +316,7 @@ function suggestions() {
     .join("")}</div>`;
 }
 function drawMentor() {
-  if (mode !== "lab") return;
+  if (mode !== "lab" || lesson) return;
   const focus = document.activeElement
     ?.closest("#ask")
     ?.querySelector("textarea");
@@ -362,10 +363,12 @@ function drawMentor() {
   }
 }
 function render() {
+  document.querySelector(".frame").classList.toggle("learning", !!lesson);
+  connection();
+  if (lesson) return drawLesson();
   el("labTab").classList.toggle("on", mode === "lab");
   el("quizTab").classList.toggle("on", mode === "quiz");
   renderSide();
-  connection();
   if (mode === "quiz") {
     drawQuiz();
     return;
@@ -388,6 +391,13 @@ function move(n) {
   drawBoard();
   if (state.step <= 1 || completed() || !timer) drawMentor();
 }
+async function requestRun(input) {
+  if (archiveMode)
+    return records[[input.case, input.variant, input.order].join("/")];
+  const result = await api("run", input);
+  if (!result.live || !result.run_id) throw Error("No live run");
+  return result;
+}
 async function advance(action) {
   if (state.busy) return;
   if (action === "play" && timer) {
@@ -401,9 +411,7 @@ async function advance(action) {
     state.busy = true;
     drawBoard();
     try {
-      const result = archiveMode ? preview() : await api("run", spec());
-      if (!archiveMode && (!result.live || !result.run_id))
-        throw Error("No live run");
+      const result = await requestRun(spec());
       if (snap !== revision) return;
       server.live = !archiveMode;
       connection();
@@ -426,6 +434,7 @@ async function advance(action) {
     state.busy = false;
     state.compare = null;
   }
+  if (lesson) return;
   if (action === "play") timer = setInterval(() => move(state.step + 1), 950);
   move(action === "finish" ? state.run.events.length : state.step + 1);
 }
@@ -626,12 +635,12 @@ async function newStory() {
   }
   current.busy = false;
 
-  if (quiz === current && mode === "quiz") drawQuiz();
+  if (!lesson && quiz === current && mode === "quiz") drawQuiz();
 }
 function help() {
   modal(
     "Как пользоваться DB Arena",
-    `<p>В каждой задаче два участника работают с одной базой. Шаги в колонках A и B пронумерованы в порядке выполнения.</p>
+    `${button("tutorial", "Пройти пошаговое обучение", "btn primary")}<p>В каждой задаче два участника работают с одной базой. Шаги в колонках A и B пронумерованы в порядке выполнения.</p>
     <ol class="instructions">
       <li><b>Сделай прогноз</b><p>Открой «Последний слот». Оставь стратегию «Без ограничения» и выбери, сколько броней останется.</p></li>
       <li><b>Проведи опыт</b><p>Нажми «${archiveMode ? "Смотреть запись" : "Запустить"}». «До конца» сразу покажет итог. Нажми на выполненный шаг, чтобы открыть SQL. SELECT читает данные, INSERT добавляет строку, COMMIT сохраняет изменения.</p></li>
@@ -639,7 +648,7 @@ function help() {
       <li><b>Обсуди с наставником</b><p>${server.ai ? "После запуска спроси «Почему обе команды увидели свободный слот?». Qwen задаст встречный вопрос и может запустить контрольный опыт. Нажми «Открыть журнал», чтобы изучить его." : "Доступны подсказки к каждому опыту. Для чата с Qwen нужен локальный стенд с ключом API."}</p></li>
       <li><b>Проверь себя</b><p>В разделе «Испытание» реши шесть задач. Отметки о пройденных темах сохраняются в этом браузере.</p></li>
     </ol>
-    <div class="row">${button("tutorial", "Открыть «Последний слот»", "btn primary")}${button("guide", "Справочник")}${button("clear", "Сбросить прогресс", "hint")}</div>`,
+    <div class="row">${button("guide", "Справочник")}${button("clear", "Сбросить прогресс", "hint")}</div>`,
   );
 }
 function guide() {
@@ -659,6 +668,8 @@ document.addEventListener("click", (e) => {
   if (!b || b.disabled) return;
   const act = b.dataset.action,
     n = Number(b.dataset.n);
+  if (lesson && act.startsWith("lesson-")) return lessonAction(act, n);
+  if (lesson && (act === "lab" || act === "quiz")) leaveLesson();
   switch (act) {
     case "case":
       enterCase(b.dataset.id);
@@ -787,7 +798,7 @@ document.addEventListener("click", (e) => {
       break;
     case "tutorial":
       el("dialog").close();
-      enterCase("booking");
+      startLesson();
       break;
     case "help":
       help();
@@ -861,6 +872,7 @@ async function init() {
       return;
     }
   }
-  render();
+  if (shouldStartLesson()) startLesson();
+  else render();
 }
 init();

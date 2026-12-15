@@ -1493,3 +1493,203 @@ details[open] summary {
     scroll-margin-top: 12px;
   }
 }
+
+.frame.learning {
+  display: block;
+  max-width: 860px;
+}
+.learning #side {
+  display: none;
+}
+.lesson {
+  padding: clamp(20px, 4vw, 42px);
+  box-shadow: 0 12px 45px #2420540a;
+}
+.lesson-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--purple);
+  font-size: 14px;
+  font-weight: 650;
+}
+.skip {
+  color: var(--sub);
+  padding: 6px 0;
+  font-size: 13px;
+}
+.lesson .progress {
+  margin: 12px 0 26px;
+  gap: 6px;
+  display: flex;
+}
+.lesson .progress span {
+  flex: 1;
+}
+.lesson h1 {
+  outline: none;
+  margin-bottom: 10px;
+}
+.lesson p,
+.lesson li {
+  font-size: 16px;
+  line-height: 1.55;
+  color: #48546b;
+}
+.booking-scene {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 24px 12px;
+  background: #f5f6fc;
+  border-radius: 16px;
+}
+.booking-scene > div {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+  position: relative;
+}
+.booking-scene span {
+  font-size: 13px;
+  color: #59637a;
+}
+.booking-scene strong {
+  font-size: 16px;
+}
+.learner b,
+.appointment svg {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 7px;
+  border-radius: 14px;
+  font-size: 21px;
+  color: white;
+  background: var(--purple);
+}
+.learner.team-B b {
+  background: #007e69;
+}
+.appointment {
+  background: white;
+  padding: 12px 4px;
+  box-shadow: 0 3px 14px #2c315510;
+  border: 1px solid #e3e5ef;
+  border-radius: 12px;
+}
+.appointment svg {
+  padding: 6px;
+  background: none;
+  color: var(--purple);
+}
+.appointment::before,
+.appointment::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 30%;
+  border-top: 2px dashed #b6bfd9;
+}
+.appointment::before {
+  right: 100%;
+}
+.appointment::after {
+  left: 100%;
+}
+.lesson-action,
+.rules {
+  display: grid;
+  gap: 12px;
+}
+.lesson-action h2 {
+  font-size: 20px;
+}
+.lesson-action .btn,
+.lesson-action .answer {
+  min-height: 46px;
+  font-size: 15px;
+  justify-content: center;
+}
+.lesson-action .answers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.lesson-action .instructions {
+  padding: 6px 0;
+}
+.lesson-action .instructions li {
+  min-height: 30px;
+}
+.lesson-action .instructions li::before {
+  top: -2px;
+}
+.lesson-action .rules .btn {
+  justify-content: space-between;
+  padding: 14px;
+}
+.lesson .try-again {
+  color: #853711;
+  background: var(--warn);
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.lesson > small {
+  display: block;
+  margin-top: 18px;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .frame.learning {
+    padding: 12px 8px 26px;
+  }
+  .lesson {
+    padding: 16px;
+  }
+  .lesson .progress {
+    margin: 8px 0 20px;
+  }
+  .lesson-top,
+  .skip {
+    font-size: 12px;
+  }
+  .lesson p,
+  .lesson li {
+    font-size: 14px;
+  }
+  .lesson-action h2 {
+    font-size: 17px;
+  }
+  .booking-scene {
+    padding: 12px 4px;
+    gap: 3px;
+    margin: 16px 0;
+  }
+  .booking-scene strong {
+    font-size: 13px;
+  }
+  .booking-scene span {
+    font-size: 11px;
+  }
+  .appointment::before,
+  .appointment::after {
+    display: none;
+  }
+  .lesson .answer {
+    padding: 6px;
+    font-size: 14px;
+  }
+  .lesson .ring {
+    display: none;
+  }
+  .lesson .picked {
+    background: var(--purple);
+    color: white;
+  }
+}
