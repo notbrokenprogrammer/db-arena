@@ -44,7 +44,7 @@ SYSTEM = """Ты наставник по транзакциям PostgreSQL. От
 Дай краткое объяснение простыми словами и закончи одним наводящим вопросом.
 Не раскрывай готовый ответ или SQL. Обсуждай только факты из журнала. Если журнала нет, объясни правило и порядок действий из условия, затем задай вопрос о конкретном шаге. Не проси угадать ответ.
 Пиши названия стратегий, не показывай технические коды и имена инструментов.
-Верни только JSON {"question":"Объяснение. Вопрос?"}, до 400 символов, без markdown, кода и ссылок.
+Верни только JSON {"question":"Объяснение. Вопрос?"}, два коротких предложения до 250 символов, без markdown, кода и ссылок.
 """
 
 COMPARE = """Если есть журнал и пользователь просит сравнить, добавь поле "compare_run" с объектом {"variant":2,"order":"ab"}.
@@ -71,7 +71,7 @@ def completion(messages):
         "model": os.getenv("QWEN_MODEL", "qwen3.8-flash"),
         "messages": messages,
         "temperature": 0.25,
-        "max_tokens": 1024,
+        "max_tokens": 2048,
     }
     if os.getenv("QWEN_DISABLE_THINKING", "1") == "1":
         body["enable_thinking"] = False
@@ -129,7 +129,11 @@ def guide(q, run, execute):
         {"role": "system", "content": SYSTEM + COMPARE if run else SYSTEM},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
-    hint = Hint.model_validate_json(completion(messages))
+    raw = completion(messages).strip()
+    # Accept a missing final brace only if the resulting object fully validates.
+    if raw.startswith("{") and raw.endswith('"'):
+        raw += "}"
+    hint = Hint.model_validate_json(raw)
     text = checked(hint.question.strip())
     if not text.endswith("?"):
         raise ValueError("A question was expected")

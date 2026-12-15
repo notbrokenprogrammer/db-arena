@@ -256,3 +256,13 @@ def test_missing_journal(monkeypatch):
     response = client.post("/api/coach", json=spec | {"message": "Сравни"})
     assert response.status_code == 200
     assert response.json() == {"question": "Сравним стратегии?", "comparison": None}
+
+
+@pytest.mark.parametrize("suffix, expected", [('"', 200), ("", 502)])
+def test_mentor_missing_brace(monkeypatch, suffix, expected):
+    monkeypatch.setenv("QWEN_API_KEY", "test-only")
+    monkeypatch.setattr(
+        mentor, "completion", lambda _: '{"question":"Что увидела команда?' + suffix
+    )
+    response = client.post("/api/coach", json=spec | {"message": "Объясни"})
+    assert response.status_code == expected
