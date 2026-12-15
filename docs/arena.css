@@ -1693,3 +1693,141 @@ details[open] summary {
     color: white;
   }
 }
+
+/* The rule and the order are available before the learner chooses an answer. */
+.conditions {
+  display: grid;
+  gap: 12px;
+  margin: 2px 20px 16px;
+  font-size: 14px;
+}
+.conditions > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.conditions svg {
+  color: var(--purple);
+  margin-top: 2px;
+}
+.conditions p {
+  color: #46516a;
+  margin-top: 3px;
+}
+.quiz .conditions {
+  background: #f6f7fc;
+  padding: 15px;
+  border-radius: 12px;
+  margin: 0 0 20px;
+  font-size: 15px;
+}
+.reason-help {
+  margin-top: 12px;
+  color: #4442ac;
+}
+.reason-help p {
+  margin-top: 8px;
+  color: #414c65;
+}
+.result p + p {
+  margin-top: 6px;
+}
+.lesson-action {
+  margin-top: 20px;
+}
+.lesson-action .booking-scene {
+  margin: 0 0 4px;
+}
+.lesson-action table {
+  margin: 0;
+  font-size: 16px;
+}
+.lesson-action .skip {
+  justify-self: center;
+}
+.timeline {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.timeline li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--edge);
+}
+.timeline li:last-child {
+  border-bottom: 1px solid var(--edge);
+}
+.actor {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  background: var(--purple);
+  border-radius: 9px;
+  color: #fff;
+  font-weight: 650;
+}
+.actor.team-B {
+  background: #007e69;
+}
+.lesson-note {
+  background: var(--soft);
+  padding: 14px 16px;
+  border-radius: 12px;
+  color: #383679;
+  font-size: 15px;
+}
+@media (max-width: 1240px) {
+  .conditions {
+    margin-inline: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .lesson-action {
+    margin-top: 14px;
+  }
+  .conditions {
+    margin-inline: 12px;
+  }
+  .quiz .conditions,
+  .lesson-note {
+    padding: 12px;
+    font-size: 14px;
+  }
+  .lesson-action .btn {
+    text-align: center;
+  }
+  .lesson-action .rules .btn {
+    text-align: left;
+  }
+}
+.worked-example {
+  margin: 0 20px 16px;
+  font-size: 14px;
+}
+.mobile-focus {
+  display: none;
+}
+@media (max-width: 1240px) {
+  .worked-example {
+    margin-inline: 14px;
+  }
+}
+@media (max-width: 815px) {
+  .mobile-focus {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: #444378;
+  }
+}
+@media (max-width: 500px) {
+  .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,5 +1,5 @@
 "use strict";
-const { cases, records } = window.ARENA;
+const { cases, records, guidance } = window.ARENA;
 const ids = Object.keys(cases);
 const names = {
   booking: "bookings",
@@ -116,8 +116,14 @@ function reset(variant = 0, order = "ab") {
 function spec() {
   return { case: id, variant: state.variant, order: state.order };
 }
-function preview() {
-  return records[[id, state.variant, state.order].join("/")];
+function scenarioKey() {
+  return [id, state.variant, state.order].join("/");
+}
+function conditions(notes) {
+  return `<div class="conditions">
+      <div>${icon("book")}<div><b>Правило</b><p>${esc(notes.rule)}</p></div></div>
+      ${notes.sequence ? `<div>${icon("flow")}<div><b>Порядок действий</b><p>${esc(notes.sequence)}</p></div></div>` : ""}
+    </div>`;
 }
 function completed() {
   return !!state.run && state.step === state.run.events.length;
@@ -171,7 +177,14 @@ function lane(who, rec) {
       lost: "Преподаватель",
       skew: "Врач",
       deadlock: "Перевод",
-    }[id] || "Сеанс";
+    }[id] ||
+    (who === rec.events[0].who
+      ? id === "reread"
+        ? "Покупатель"
+        : "Куратор"
+      : id === "reread"
+        ? "Кассир"
+        : "Оператор");
   const nodes = rec.events
     .map((ev, i) => {
       if (ev.who !== who) return "";
@@ -183,11 +196,8 @@ function lane(who, rec) {
         COMMIT: "Фиксация",
         UPDATE: "Изменение",
       }[op];
-      const reveal =
-        state.run ||
-        ["booking", "lost", "reread", "phantom", "skew"].includes(id);
-      const verb = past ? op : reveal && title ? op : "…";
-      const caption = past ? ev.note : title && reveal ? title : "Ожидает шага";
+      const verb = past || title ? op : "…";
+      const caption = past ? ev.note : title || "Ожидает шага";
       return button(
         "detail",
         `<span class="number">${i + 1}</span><span class="op">${esc(verb)}<small>${esc(caption)}</small></span>`,
@@ -204,7 +214,8 @@ function table(headers, rows) {
 function drawBoard() {
   if (lesson) return;
   const c = cases[id],
-    r = state.run || preview(),
+    r = state.run || records[scenarioKey()],
+    notes = guidance[scenarioKey()],
     end = completed();
   const rows = state.step ? r.events[state.step - 1].rows : r.initial;
   const orders = [
@@ -248,19 +259,25 @@ function drawBoard() {
     state.variant,
   )}
   ${select("order", "Порядок выполнения", orders, state.order)}</div>
-  ${!state.run ? `<section class="forecast"><h3>${c.prompt.replace("№ ", "№ ")}</h3>${choices(c.options, "predict", state.prediction)}</section>` : ""}
+  ${
+    !state.run
+      ? `${conditions(notes)}
+  <details class="reason-help worked-example"><summary>Разобрать похожий пример</summary><p>${esc(c.example)}</p></details>
+  <section class="forecast"><p class="mobile-focus">${esc(notes.focus)}</p><h3>${c.prompt.replace("№ ", "№ ")}</h3>${choices(c.options, "predict", state.prediction)}</section>`
+      : ""
+  }
   <div class="ctrl">${button("play", icon(timer ? "pause" : "play") + playLabel, "btn primary", state.busy ? "disabled" : "")}
   ${control("back", "Шаг назад", "back", state.step === 0 || state.busy)}
   ${control("step", "Следующий шаг", "step", end || state.busy)}
   ${control("rewind", "С начала", "reset", !state.run || state.busy)}
   ${button("finish", "До конца", "btn", end || state.busy ? "disabled" : "")}
-  <small>Шаг ${state.step} из ${r.events.length}</small></div>
-  <div class="lanes">${lane("A", r)}${lane("B", r)}</div>
-  ${end ? "" : sqlLine}
-  ${end ? `<div class="result ${r.passed ? "ok" : ""}" role="status"><strong>${esc(r.title)}</strong><p>${esc(r.summary)}</p></div>` : ""}
+  ${state.run ? `<small>Шаг ${state.step} из ${r.events.length}</small>` : ""}</div>
+  ${state.run ? `<div class="lanes">${lane("A", r)}${lane("B", r)}</div>` : ""}
+  ${!state.run || end ? "" : sqlLine}
+  ${end ? `<div class="result ${r.passed ? "ok" : ""}" role="status"><strong>${esc(r.title)}</strong><p>${esc(r.summary)}</p><p>${esc(notes.why)}</p></div>` : ""}
   </div>
-  <div class="panel block"><div class="split"><h2>${icon("db")} ${names[id]}</h2><span class="small">После COMMIT · строк ${rows.length}</span></div>
-   ${table(c.table, rows)}<p class="rule">${icon("info")}<span>Правило · ${c.rule}</span></p></div>`;
+  <div class="panel block"><div class="split"><h2>${icon("db")} ${names[id]}</h2><span class="small">${state.step ? "Сохранено строк" : "Строк в начале"} · ${rows.length}</span></div>
+   ${table(c.table, rows)}<p class="rule">${icon("info")}<span>Цель · ${c.rule}</span></p></div>`;
 }
 function choices(options, action, pick, answer = null) {
   return (
@@ -288,9 +305,11 @@ function mentorBody() {
   const c = cases[id],
     r = state.run,
     end = completed();
-  if (!r)
-    return `<span class="eyebrow">${state.prediction === null ? "Перед запуском" : "Твой прогноз"}</span><h3>${state.prediction === null ? "Что произойдёт?" : esc(c.options[state.prediction])}</h3>
-    <p>${state.prediction === null ? "Выбери ответ и запусти опыт. Следи за номерами шагов в колонках A и B." : "Запусти опыт и проверь свою догадку. Нажми на выполненный шаг, чтобы увидеть SQL."}</p>`;
+  if (!r) {
+    const focus = guidance[scenarioKey()].focus;
+    return `<span class="eyebrow">${state.prediction === null ? "Как рассуждать" : "Твой прогноз"}</span><h3>${state.prediction === null ? esc(focus) : esc(c.options[state.prediction])}</h3>
+    <p>${state.prediction === null ? "Прочитай правило и проследи за действиями A и B. Выбери ответ и проверь его в опыте." : "Запусти опыт. Нажми на выполненный шаг, чтобы увидеть запрос к базе и список сохранённых записей."}</p>`;
+  }
   if (!end)
     return `<span class="eyebrow">Наблюдение</span><h3>${c.prompt}</h3><p>${state.prediction === null ? "Сравни порядок чтения и записи." : "Твой прогноз — " + c.options[state.prediction] + "."}</p><div class="advice">Нажми на выполненный шаг, чтобы изучить запрос и увидеть зафиксированные данные.</div>`;
   const success = r.passed && r.order !== "serial";
@@ -451,7 +470,7 @@ function openStep(i) {
       : "Read Committed";
   modal(
     "Шаг " + (i + 1) + " · Сеанс " + e.who,
-    `<p>${level} · PostgreSQL ${Math.floor(state.run.postgres / 10000)}</p><pre>${esc(e.sql)}</pre><h3>${esc(e.note)}</h3><p>Зафиксированные строки, видимые отдельному наблюдателю</p>${table(cases[id].table, e.rows)}`,
+    `<p>${level} · PostgreSQL ${Math.floor(state.run.postgres / 10000)}</p><pre>${esc(e.sql)}</pre><h3>${esc(e.note)}</h3><p>Другие участники видят только уже сохранённые строки. Изменения появятся здесь после команды COMMIT.</p>${table(cases[id].table, e.rows)}`,
   );
 }
 function editor() {
@@ -577,8 +596,8 @@ function drawQuiz() {
   ).length;
   const task = story || window.TASKS[items[pos]],
     picked = answers[pos] ?? null;
-  const header = `<div class="hero"><div class="badges">${server.ai ? button("jump", icon("star") + " Qwen", "mobile-chat") : ""}<b>ИСПЫТАНИЕ</b></div><h1>${done ? "Твой результат" : items.length === 1 ? "Проверь себя" : "Новые ситуации"}</h1>
- <p>${done ? "Выбери тему, чтобы повторить эксперимент." : "Спрогнозируй поведение базы без подсказок. После ответа ты увидишь разбор."}</p></div>`;
+  const header = `<div class="hero"><div class="badges"><b>ИСПЫТАНИЕ</b></div><h1>${done ? "Твой результат" : items.length === 1 ? "Проверь себя" : "Новые ситуации"}</h1>
+ <p>${done ? "Выбери тему, чтобы повторить эксперимент." : "Прочитай условие и примени правило. После ответа можно сверить ход рассуждений."}</p></div>`;
   if (done) {
     el("main").innerHTML =
       `<div class="quiz">${header}<section class="panel block"><h2>Верно · ${count} из ${items.length}</h2><div class="choices line">${items
@@ -600,7 +619,10 @@ function drawQuiz() {
   el("main").innerHTML =
     `<div class="quiz">${header}<section class="panel block"><div class="split"><b class="eyebrow">Задача ${pos + 1} из ${items.length}</b>
  <small>${story ? "Опыт Qwen и PostgreSQL" : "Банк задач"}</small></div><div class="progress">${items.map((_, i) => `<span class="${i <= pos ? "filled" : ""}"></span>`).join("")}</div>
- <p class="intro">${esc(task.story)}</p><h2>${esc(task.ask)}</h2>
+ <p class="intro">${esc(task.story)}</p>
+ ${conditions(task)}
+ <h2>${esc(task.ask)}</h2>
+ ${picked === null ? `<details class="reason-help"><summary>С чего начать?</summary><p>${esc(task.focus)}</p></details>` : ""}
  ${choices(task.options, "choose", picked, picked === null ? null : task.answer)}
  ${
    picked !== null
@@ -642,11 +664,11 @@ function help() {
     "Как пользоваться DB Arena",
     `${button("tutorial", "Пройти пошаговое обучение", "btn primary")}<p>В каждой задаче два участника работают с одной базой. Шаги в колонках A и B пронумерованы в порядке выполнения.</p>
     <ol class="instructions">
-      <li><b>Сделай прогноз</b><p>Открой «Последний слот». Оставь стратегию «Без ограничения» и выбери, сколько броней останется.</p></li>
+      <li><b>Разберись в условии</b><p>Сначала прочитай правило и порядок действий. В «Последнем слоте» сравни, кто успевает увидеть чужую бронь при записи по очереди и при одновременной проверке. Затем выбери свой прогноз.</p></li>
       <li><b>Проведи опыт</b><p>Нажми «${archiveMode ? "Смотреть запись" : "Запустить"}». «До конца» сразу покажет итог. Нажми на выполненный шаг, чтобы открыть SQL. SELECT читает данные, INSERT добавляет строку, COMMIT сохраняет изменения.</p></li>
       <li><b>Сравни результаты</b><p>Попробуй «Уникальная пара», затем «Уникальный слот». Посмотри, сколько строк в таблице bookings. Тема засчитывается, когда правило соблюдено при пересечении транзакций. Ошибка в прогнозе этому не мешает.</p></li>
       <li><b>Обсуди с наставником</b><p>${server.ai ? "После запуска спроси «Почему обе команды увидели свободный слот?». Qwen задаст встречный вопрос и может запустить контрольный опыт. Нажми «Открыть журнал», чтобы изучить его." : "Доступны подсказки к каждому опыту. Для чата с Qwen нужен локальный стенд с ключом API."}</p></li>
-      <li><b>Проверь себя</b><p>В разделе «Испытание» реши шесть задач. Отметки о пройденных темах сохраняются в этом браузере.</p></li>
+      <li><b>Проверь себя</b><p>В разделе «Испытание» примени правила к шести новым задачам. Если неясно, какие факты сравнить, открой «С чего начать?». Отметки о пройденных темах сохраняются в этом браузере.</p></li>
     </ol>
     <div class="row">${button("guide", "Справочник")}${button("clear", "Сбросить прогресс", "hint")}</div>`,
   );
@@ -668,7 +690,7 @@ document.addEventListener("click", (e) => {
   if (!b || b.disabled) return;
   const act = b.dataset.action,
     n = Number(b.dataset.n);
-  if (lesson && act.startsWith("lesson-")) return lessonAction(act, n);
+  if (lesson && act.startsWith("lesson-")) return lessonAction(act, b.dataset);
   if (lesson && (act === "lab" || act === "quiz")) leaveLesson();
   switch (act) {
     case "case":
@@ -697,10 +719,14 @@ document.addEventListener("click", (e) => {
       el("ask").querySelector("textarea").focus();
       break;
     case "predict":
-      if (!state.run) {
+      if (!state.run && !state.busy) {
         state.prediction = n;
-        drawBoard();
-        el("board").querySelector(".picked").focus({ preventScroll: true });
+        for (const option of el("board").querySelectorAll(
+          '[data-action="predict"]',
+        )) {
+          option.classList.toggle("picked", option === b);
+          option.setAttribute("aria-pressed", String(option === b));
+        }
         drawMentor();
       }
       break;

@@ -1,7 +1,6 @@
 "use strict";
 
-// Keep the learner's ordinary lab state intact until they open the final run.
-const lessonKey = "db-arena-intro-v1";
+const lessonKey = "db-arena-intro-v2";
 let lesson = null;
 
 function shouldStartLesson() {
@@ -23,7 +22,7 @@ function shouldStartLesson() {
 
 function startLesson() {
   stop();
-  lesson = { step: 1, guess: null, run: null, waiting: false, error: false };
+  lesson = { step: 1, guess: null, runs: {}, waiting: false, error: false };
   render();
   window.scrollTo(0, 0);
 }
@@ -35,7 +34,7 @@ function rememberLesson() {
 }
 
 function leaveLesson(openRun = false) {
-  const run = lesson.run;
+  const run = lesson.runs.reverse || lesson.runs.fixed;
   lesson = null;
   rememberLesson();
   if (openRun) {
@@ -49,8 +48,7 @@ function leaveLesson(openRun = false) {
   window.scrollTo(0, 0);
 }
 
-function bookingVisual(run) {
-  const rows = run?.events.at(-1).rows;
+function bookingVisual(rows) {
   function team(who) {
     const booked = rows?.some((row) => row[1] === who);
     return `<div class="learner team-${who}"><b>${who}</b><strong>Команда ${who}</strong>
@@ -64,64 +62,120 @@ function bookingVisual(run) {
   </div>`;
 }
 
+// Show only the observations available at the point where the learner decides.
+function timeline(run, stopAfter = run.events.length) {
+  const items = run.events.slice(0, stopAfter).map((event) => {
+    const who = esc(event.who);
+    let action;
+    if (event.kind === "query") {
+      const occupied = event.rows.some(([slot]) => slot === 7);
+      action = `Проверяет список. <b>${occupied ? "Место занято" : "Место свободно"}</b>.`;
+    } else if (
+      event.kind === "commit" &&
+      event.rows.some((row) => row[1] === event.who)
+    ) {
+      action = "Сохраняет бронь. Теперь она видна другим.";
+    } else return "";
+    return `<li><span class="actor team-${who}">${who}</span><span>${action}</span></li>`;
+  });
+  return `<ol class="timeline" aria-label="Действия команд по порядку">${items.join("")}</ol>`;
+}
+
+const lessonRuns = {
+  example: { variant: 0, order: "serial", step: 2 },
+  together: { variant: 0, order: "ab", step: 3 },
+  pair: { variant: 1, order: "ab", step: 4 },
+  fixed: { variant: 2, order: "ab", step: 5 },
+  reverse: { variant: 2, order: "ba", step: 5 },
+};
+
 function lessonBody() {
-  const { step, guess, run, waiting, error } = lesson;
+  const { step, guess, runs, waiting, error } = lesson;
   const disabled = waiting ? "disabled" : "";
   const guesses = ["Одна", "Две", "Ни одной"];
-  const runButton = (variant, label) =>
+  const runButton = (key, label, cls = "btn primary") =>
     button(
       "lesson-run",
-      waiting ? "Проверяем…" : label + icon("arrow"),
-      "btn primary",
-      `data-n="${variant}" ${disabled}`,
+      waiting === key ? "Проверяем…" : label + icon("arrow"),
+      cls,
+      `data-run="${key}" ${disabled}`,
     );
   let title, description, body;
   if (step === 1) {
     title = "Одно место на двоих";
     description =
-      "У наставника осталось одно место на занятии. Две команды одновременно нажали «Записаться». Узнай, почему обе команды могут получить одно место и как это предотвратить.";
-    body = `<h2>Сколько команд получат подтверждение?</h2>
-      <p>Пока каждая команда просто проверяет, свободно ли место, и записывается. Выбери свой прогноз. Ошибиться можно.</p>
-      ${choices(guesses, "lesson-guess", guess)}
-      ${guess !== null ? runButton(0, archiveMode ? "Посмотреть запись" : "Проверить прогноз") : ""}`;
-  } else if (step === 2) {
-    title = "Одно место забронировали дважды";
-    description =
-      "База данных — это общий список записей. Посмотри, в каком порядке команды проверяли и меняли этот список.";
-    body = `<h2>${guess === run.answer ? "Прогноз верный!" : "Твой прогноз — «" + guesses[guess] + "»."} Подтверждение получили обе команды.</h2>
+      "Команды A и B хотят занять последнее место на занятии. Разберёмся, как избежать двойной брони.";
+    body = `${bookingVisual()}
+      <h2>Как работает запись</h2>
+      <p>База данных здесь — общий список броней. В начале список пуст.</p>
       <ol class="instructions">
-        <li>Команда A проверила список. Место свободно.</li>
-        <li>Команда B проверила его <b>до того, как A записалась</b>. Место всё ещё свободно.</li>
-        <li>Сначала A сохранила бронь, затем B. В списке оказалось две записи на одно место.</li>
+        <li><b>Проверить.</b> Команда ищет в списке бронь на место № 7. Сам просмотр место не занимает.</li>
+        <li><b>Добавить.</b> Если место было свободно, команда добавляет бронь. Если занято, останавливается.</li>
+        <li><b>Сохранить.</b> Только теперь другие видят бронь. В первом опыте база разрешает повторы.</li>
       </ol>
-      ${button("lesson-rule", "Как это исправить?" + icon("arrow"), "btn primary")}`;
+      ${runButton("example", "Посмотреть пример")}`;
+  } else if (step === 2) {
+    title = "Сначала A, потом B";
+    description =
+      "Команда B ждёт, пока A закончит запись. Проследи за списком сверху вниз.";
+    const example = runs.example;
+    body = `${timeline(example)}
+      <h2>В списке одна бронь</h2>
+      <p>B увидела запись A и остановилась. Важно, что A успела <b>сохранить</b> бронь до проверки B.</p>
+      <div class="lesson-note">Теперь изменим только порядок. Пусть B проверит список до того, как A сохранит бронь.</div>
+      ${runButton("together", "Сравнить с одновременной записью")}`;
   } else if (step === 3) {
-    title = "Какое правило поможет?";
+    title = "Что видят команды?";
     description =
-      "Обе команды по-прежнему видят свободное место. Теперь база будет проверять правило ещё раз в момент записи.";
-    body = `<h2>Что запретить базе данных?</h2>
-      ${run.variant === 1 ? '<p class="try-again" role="status">Снова две брони. Команды разные, и каждая записалась только один раз. Попробуй ограничить число броней самого места.</p>' : ""}
+      "Начинаем с пустого списка. Ни одна команда пока не сохранила бронь. Вот первые два шага.";
+    body = `${timeline(runs.together, 2)}
+      <div class="lesson-note"><b>Пауза перед записью.</b> Каждая команда действует по результату своей проверки. Повторной проверки нет. Список разрешает несколько записей на один номер.</div>
+      <h2>Сколько броней появится в списке?</h2>
+      ${choices(guesses, "lesson-guess", guess)}
+      ${guess !== null ? button("lesson-reveal", "Проверить прогноз" + icon("arrow"), "btn primary") : ""}
+      ${button("lesson-example", "Ещё раз посмотреть пример по очереди", "skip")}`;
+  } else if (step === 4) {
+    const run = runs.pair || runs.together;
+    const rows = run.events.at(-1).rows;
+    const feedback = [
+      "Ты выбрал одну бронь. Так было по очереди. Теперь B тоже увидела свободное место и успела записаться.",
+      "Верно. Обе команды увидели свободное место и каждая сохранила свою бронь.",
+      "Ты ожидал, что список останется пустым. Но каждая команда увидела свободное место и добавила свою бронь.",
+    ];
+    title = "Две брони на одно место";
+    description = runs.pair
+      ? "Посмотри, что повторяется в этих записях."
+      : feedback[guess];
+    body = `${table(["Номер места", "Команда"], rows)}
+      ${runs.pair ? '<p class="try-again" role="status">Снова две брони. Пары «7 и A» и «7 и B» разные. Совпадает только номер места.</p>' : "<p>По очереди получилась одна бронь, а здесь две. Когда результат зависит от порядка действий, это называют <b>гонкой</b>.</p>"}
+      <h2>Как запретить двойную бронь?</h2>
+      <p>База может отклонить новую бронь, если совпадают все выбранные данные. Что повторяется в обеих строках?</p>
       <div class="rules">
-      ${button("lesson-run", "Одной команде записываться дважды" + icon("arrow"), "btn", `data-n="1" ${disabled}`)}
-      ${button("lesson-run", "Бронировать одно место дважды" + icon("arrow"), "btn", `data-n="2" ${disabled}`)}
-      </div>${waiting ? '<p role="status">Проверяем правило…</p>' : ""}`;
+      ${runButton("pair", "И номер места, и команда", "btn")}
+      ${runButton("fixed", "Только номер места", "btn")}
+      </div>`;
   } else {
-    const winner = run.events.at(-1).rows[0][1];
-    title = "Получилось! Осталась одна бронь";
+    const run = runs.reverse || runs.fixed;
+    const rows = run.events.at(-1).rows;
+    title = "Одна бронь даже при двух попытках";
     description =
-      "Теперь база принимает первую запись на место № 7 и отклоняет вторую. В лаборатории это правило называется «Уникальный слот».";
-    body = `<h2>Место получила команда ${esc(winner)}</h2>
-      <p>${run.order === "ab" ? "А если первой запишется B? Поменяй порядок и проверь, останется ли бронь одна." : "Теперь первой была B. Место получила другая команда, а бронь по-прежнему одна."}</p>
-      ${run.order === "ab" ? runButton(2, "Дать B записаться первой") : ""}
-      <p>Открой результат в лаборатории. Там можно нажать на любой шаг и увидеть SQL — команды, которые приложение отправляет базе данных.</p>
-      ${button("lesson-open", "Открыть результат в лаборатории" + icon("arrow"), run.order === "ab" ? "btn" : "btn primary", disabled)}`;
+      "Обе команды снова увидели свободное место. Теперь при добавлении брони база сама проверяет номер места. Повторить его нельзя.";
+    body = `${bookingVisual(rows)}
+      <h2>Место получила команда ${esc(rows[0][1])}</h2>
+      ${
+        runs.reverse
+          ? "<p>Теперь B сохранила бронь первой. Команда изменилась, а количество броней осталось тем же. В лаборатории это правило называется «Уникальный слот».</p>"
+          : `<p>A успела записаться первой. Когда B попыталась добавить тот же номер 7, база отклонила вторую бронь. Такое правило называется «Уникальный слот».</p>
+        ${runButton("reverse", "Поменять команды местами")}`
+      }
+      <p>В лаборатории нажми на <b>шаг 5 · INSERT</b>. Это попытка добавить запись. Посмотри, сколько строк добавилось.</p>
+      ${button("lesson-open", "Открыть опыт в лаборатории" + icon("arrow"), runs.reverse ? "btn primary" : "btn", disabled)}`;
   }
-  return `<div class="lesson-top"><span>Первый опыт · Шаг ${step} из 4</span>
-      ${button("lesson-skip", step === 4 ? "Закрыть" : "Пропустить обучение", "skip")}</div>
-    <div class="progress">${[1, 2, 3, 4].map((n) => `<span class="${n <= step ? "filled" : ""}"></span>`).join("")}</div>
+  return `<div class="lesson-top"><span>Первый опыт · Шаг ${step} из 5</span>
+      ${button("lesson-skip", step === 5 ? "Закрыть" : "Пропустить обучение", "skip")}</div>
+    <div class="progress">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= step ? "filled" : ""}"></span>`).join("")}</div>
     <h1 tabindex="-1">${title}</h1><p>${description}</p>
-    ${bookingVisual(run)}
-    <div class="lesson-action" aria-busy="${waiting}">${body}</div>
+    <div class="lesson-action" aria-busy="${!!waiting}">${body}</div>
     ${error ? '<p class="try-again" role="alert">Опыт не запустился. Проверь подключение к стенду и повтори действие. Начинать заново не нужно.</p>' : ""}
     <small>${archiveMode ? "Ты смотришь сохранённые опыты PostgreSQL." : "Это учебная база. Настоящих записей у наставника не будет."}</small>`;
 }
@@ -135,32 +189,36 @@ function drawLesson(focus = false) {
   }
 }
 
-async function lessonAction(action, n) {
+async function lessonAction(action, data) {
   if (action === "lesson-skip") return leaveLesson();
   if (lesson.waiting) return;
   if (action === "lesson-open") return leaveLesson(true);
   if (action === "lesson-guess") {
-    lesson.guess = n;
+    lesson.guess = Number(data.n);
     drawLesson();
     el("main").querySelector(".picked").focus({ preventScroll: true });
     return;
   }
-  if (action === "lesson-rule") {
-    lesson.step = 3;
+  if (action === "lesson-example" || action === "lesson-reveal") {
+    lesson.step = action === "lesson-example" ? 2 : 4;
     drawLesson(true);
     return;
   }
   const current = lesson;
-  const order = current.step === 4 ? "ba" : "ab";
-  current.waiting = true;
+  const key = data.run;
+  const { variant, order, step } = lessonRuns[key];
+  current.waiting = key;
   current.error = false;
   drawLesson();
   try {
-    const run = await requestRun({ case: "booking", variant: n, order });
+    // When revisiting the example, resume the same two checks and prediction.
+    const run =
+      (key === "together" && current.runs.together) ||
+      (await requestRun({ case: "booking", variant, order }));
     if (lesson !== current) return;
-    current.run = run;
-    current.step = n === 0 ? 2 : n === 1 ? 3 : 4;
-    if (run.passed) {
+    current.runs[key] = run;
+    current.step = step;
+    if (step === 5 && run.passed) {
       rememberLesson();
       save("booking");
     }
