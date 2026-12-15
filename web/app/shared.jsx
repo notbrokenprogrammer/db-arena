@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
+  Layers,
   Database,
   Check,
   X,
@@ -61,7 +62,7 @@ export async function api(path, data, signal) {
 export function Brand() {
   return (
     <a className="brand" href="./">
-      <img src="/assets/logo.svg" width="36" alt="" />
+      <Layers className="brandIcon" />
       DB Arena
     </a>
   );

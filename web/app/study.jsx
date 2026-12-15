@@ -1,3 +1,4 @@
+import { Figure } from "./appearance";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
@@ -494,27 +495,18 @@ export default function Study({
             className="jump"
             onClick={() => {
               document.getElementById("query").focus();
-              document
-                .getElementById("query")
-                .scrollIntoView({
-                  block: "center",
-                  behavior: matchMedia("(prefers-reduced-motion: reduce)")
-                    .matches
-                    ? "instant"
-                    : "smooth",
-                });
+              document.getElementById("query").scrollIntoView({
+                block: "center",
+                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                  ? "instant"
+                  : "smooth",
+              });
             }}
           >
             К редактору <ArrowDown />
           </button>
         )}
-        <motion.img
-          key={engine}
-          animate={{ y: [0, -6, 0], rotate: [0, 2, 0] }}
-          transition={{ repeat: Infinity, duration: 5, ease: "easeInOut" }}
-          src={"/assets/" + engine + ".webp"}
-          alt=""
-        />
+        <Figure />
       </section>
       {solution ? (
         <div className="columns solution">

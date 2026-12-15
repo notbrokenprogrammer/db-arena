@@ -4,6 +4,7 @@ import "./base.css";
 import "./auth.css";
 import "./club.css";
 import "./game.css";
+import "./appearance.css";
 export const metadata = {
   title: "DB Arena · Основы SQL",
   description:

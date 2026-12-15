@@ -5,7 +5,7 @@
   overflow: hidden;
 }
 .surface:focus-within {
-  box-shadow: inset 3px 0 #8478ff;
+  box-shadow: inset 3px 0 var(--focus);
 }
 .surface pre,
 .surface textarea {
@@ -33,10 +33,10 @@
   font-weight: 400;
 }
 #mirror .kw {
-  color: #b7a4ff;
+  color: var(--kw);
 }
 #mirror .value {
-  color: #78edd2;
+  color: var(--light);
 }
 #query {
   width: 100%;
@@ -44,7 +44,7 @@
   resize: none;
   background: transparent;
   color: transparent;
-  caret-color: #fff;
+  caret-color: white;
   overflow: auto;
   scrollbar-width: none;
 }

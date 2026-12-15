@@ -40,6 +40,7 @@ services:
       ARENA_PROFILE_DIR: /profiles
       ARENA_MYSQL_SOCKET: /var/run/mysqld/mysql.sock
       ARENA_DSN: host=/var/run/postgresql user=lab_runner dbname=db_arena
+      TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
       QWEN_API_KEY: ${QWEN_API_KEY:-}
       QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope-intl.aliyuncs.com/compatible-mode/v1}
       QWEN_MODEL: ${QWEN_MODEL:-qwen3.8-flash}

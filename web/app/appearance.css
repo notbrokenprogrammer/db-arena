@@ -1,0 +1,306 @@
+/* Shared tokens also style the live palette samples in Settings. */
+:root,
+[data-theme] {
+  --ink: #10293a;
+  --text: #384e61;
+  --muted: #536879;
+  --bg: #f1f7f7;
+  --line: #d6e5e6;
+  --panel: #fff;
+  --accent: #006e66;
+  --button: #00786e;
+  --hover: #005c55;
+  --soft: #d9f5ee;
+  --green: #017968;
+  --deep: #0b2031;
+  --depth: #133d48;
+  --tint: #086b70;
+  --shine: #1cb39f;
+  --halo: #aaf1dc;
+  --light: #79ffe0;
+  --kw: #ffc685;
+  --focus: #2ab399;
+  --shadow: color-mix(in srgb, var(--button) 16%, transparent);
+  --error: #af3022;
+  color-scheme: light;
+}
+[data-theme="apricot"] {
+  --ink: #38221f;
+  --text: #62433c;
+  --muted: #795e57;
+  --bg: #fcf6ef;
+  --line: #eddfd7;
+  --accent: #ae3915;
+  --button: #bc4319;
+  --hover: #99330e;
+  --soft: #ffe7d4;
+  --deep: #261f2c;
+  --depth: #562f38;
+  --tint: #a4422c;
+  --shine: #f3894a;
+  --halo: #ffcd9e;
+  --light: #ffca89;
+  --kw: #ff9e92;
+  --focus: #eb8148;
+}
+[data-theme="iris"] {
+  --ink: #191e3b;
+  --text: #45516f;
+  --muted: #606d89;
+  --bg: #f6f7fc;
+  --line: #dfe3f0;
+  --accent: #5140d6;
+  --button: #5645e8;
+  --hover: #402ec2;
+  --soft: #e9e7ff;
+  --deep: #191e38;
+  --depth: #362c69;
+  --tint: #4b3baf;
+  --shine: #9173ef;
+  --halo: #cecbff;
+  --light: #7dfade;
+  --kw: #c8baff;
+  --focus: #9286f5;
+}
+[data-theme="night"] {
+  color-scheme: dark;
+  --ink: #f2f7ff;
+  --text: #ccd9ed;
+  --muted: #a9bad4;
+  --bg: #0e1728;
+  --panel: #172439;
+  --line: #314057;
+  --accent: #8eceff;
+  --button: #2069c4;
+  --hover: #1556aa;
+  --soft: #213c60;
+  --deep: #081122;
+  --depth: #142d57;
+  --tint: #2353a2;
+  --shine: #3f93d8;
+  --halo: #255691;
+  --light: #78defb;
+  --kw: #c7aeff;
+  --green: #6ae4af;
+  --focus: #5eaaff;
+  --error: #ffb093;
+}
+
+dialog {
+  background: var(--panel);
+}
+.brand .brandIcon {
+  height: auto;
+  color: white;
+  stroke-width: 2.2;
+  padding: 0.28em;
+  border-radius: 31%;
+  background: linear-gradient(145deg, var(--focus), var(--button) 72%);
+}
+.authTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.authSwitch button {
+  padding-inline: 6px;
+}
+.settingsButton {
+  color: var(--muted);
+  border-radius: 11px;
+  padding: 6px;
+}
+.settingsButton:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.settingsButton svg {
+  width: 21px;
+  height: 21px;
+}
+.authTop .settingsButton {
+  padding: 13px;
+  background: var(--bg);
+}
+.settingsTitle {
+  font-size: 15px;
+  margin: 21px 0 10px;
+}
+.paletteGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.paletteGrid button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  justify-items: start;
+  font-size: 14px;
+  border-radius: 14px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+}
+.paletteGrid button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--accent);
+}
+.paletteGrid button:hover {
+  background: var(--bg);
+}
+.paletteGrid span {
+  display: flex;
+}
+.sample {
+  grid-column: 1/-1;
+  background: linear-gradient(
+    112deg,
+    var(--deep) 46%,
+    var(--depth) 70%,
+    var(--tint)
+  );
+  display: flex;
+  align-items: center;
+  padding: 13px 10px;
+  width: 100%;
+  border-radius: 8px;
+}
+.sample i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--deep);
+  margin-right: -5px;
+  background: var(--button);
+}
+.sample i:nth-child(2) {
+  background: var(--focus);
+}
+.sample i:last-child {
+  background: var(--light);
+}
+.telegram {
+  width: 100%;
+  margin: 12px 0 4px;
+  min-height: 48px;
+}
+.telegram svg {
+  color: var(--accent);
+}
+.telegram + [role="alert"] {
+  color: var(--error);
+}
+.linkArea {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+}
+.botIcon {
+  color: var(--focus);
+  width: 64%;
+  height: 64%;
+  position: absolute;
+  inset: 18%;
+  stroke-width: 1.3;
+}
+.modelStage:has(canvas) .botIcon,
+.miniBot:has(canvas) .botIcon {
+  display: none;
+}
+.modelStage canvas,
+.miniBot canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.miniBot canvas {
+  filter: drop-shadow(0 8px 7px var(--shadow));
+}
+.brief .miniBot {
+  transition: transform 0.32s ease;
+}
+.brief .miniBot:hover {
+  transform: scale(1.055);
+}
+.notice button#replace {
+  background: white;
+}
+.notice b {
+  color: #016456;
+}
+#run {
+  box-shadow:
+    inset 0 0 0 1px #ffffff38,
+    0 6px 12px #0001;
+}
+#query::selection {
+  background: color-mix(in srgb, var(--light) 25%, transparent);
+}
+#mirror .value,
+.codeSample .value {
+  color: #83f0d7;
+}
+@media (min-width: 941px) and (max-width: 1180px) {
+  .tools {
+    gap: 4px;
+  }
+  .top {
+    gap: 8px;
+  }
+  #profile span {
+    max-width: 65px;
+  }
+  #profile {
+    padding: 9px;
+  }
+}
+@media (max-width: 760px) {
+  .tools .settingsButton {
+    padding: 3px;
+  }
+  .authTop {
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 434px) {
+  .help {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .tools {
+    gap: 3px;
+  }
+  #profile span {
+    display: none;
+  }
+  #profile svg {
+    display: block;
+    width: 17px;
+  }
+  #profile {
+    padding: 7px;
+  }
+}
+
+.settingsGuide {
+  display: none;
+}
+@media (max-width: 434px) {
+  .settingsGuide {
+    display: inline-flex;
+    color: var(--accent);
+    margin-top: 16px;
+  }
+}
+@media (max-width: 335px) {
+  .top .brandIcon {
+    display: none;
+  }
+}
+[data-theme="night"] input::placeholder {
+  color: #9baac0;
+}

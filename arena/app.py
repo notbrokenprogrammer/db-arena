@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import mentor, practice, engines, accounts, rooms
+from . import mentor, practice, engines, accounts, rooms, telegram
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,8 +57,9 @@ async def restrict(request: Request, call_next):
         ):
             return JSONResponse({"detail": "Слишком большой запрос"}, status_code=413)
     response = await call_next(request)
+    sdk = " https://oauth.telegram.org" if telegram.client_id() else ""
     response.headers["Content-Security-Policy"] = (
-        f"default-src 'self'; script-src 'self' {SCRIPT_HASHES}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'"
+        f"default-src 'self'; script-src 'self' {SCRIPT_HASHES}{sdk}; connect-src 'self'{sdk}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Cache-Control"] = (
@@ -121,6 +122,7 @@ def home():
 
 
 app.include_router(accounts.router)
+app.include_router(telegram.router)
 app.include_router(rooms.router)
 
 practice_slots = BoundedSemaphore(4)
@@ -162,7 +164,11 @@ def quiz(q: practice.Quiz, request: Request):
 
 @app.get("/api/practice/engines")
 def available_engines():
-    state = {"versions": engines.versions(), "ai": mentor.configured()}
+    state = {
+        "versions": engines.versions(),
+        "ai": mentor.configured(),
+        "telegram_id": telegram.client_id(),
+    }
     if accounts.public() and state["ai"]:
         state["ai_daily"] = accounts.USER_DAILY
     return state

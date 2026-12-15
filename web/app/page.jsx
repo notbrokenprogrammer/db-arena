@@ -31,6 +31,14 @@ import {
 } from "./shared";
 import Study from "./study";
 import Games from "./games";
+import {
+  Figure,
+  Theme,
+  currentTheme,
+  Settings,
+  SettingsButton,
+} from "./appearance";
+import Telegram from "./telegram";
 
 const tabs = [
   ["task", "Практика", SquareTerminal],
@@ -57,34 +65,20 @@ function readRoute(last = 0) {
     return { mode: part, index: id ? getIndex(id) : last };
   return { mode: "task", index: part ? getIndex(part) : last };
 }
-function Auth({ initial, close, enter, engine, choose, invite }) {
+function Auth({
+  initial,
+  close,
+  enter,
+  engine,
+  choose,
+  invite,
+  settings,
+  telegram,
+}) {
   const [sign, tab] = useState(initial === "signup"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [visible, show] = useState(false);
-  const host = useRef(),
-    art = useRef(),
-    color = useRef(engine);
-  useEffect(() => {
-    let closed = false;
-    import(/* webpackIgnore: true */ "/assets/orbit.min.js")
-      .then((m) => {
-        if (!closed) {
-          art.current = m.mount(host.current);
-          art.current.color(color.current);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      closed = true;
-      art.current?.close();
-      art.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    color.current = engine;
-    art.current?.color(engine);
-  }, [engine]);
   async function send(e) {
     e.preventDefault();
     setBusy(true);
@@ -108,13 +102,7 @@ function Auth({ initial, close, enter, engine, choose, invite }) {
     <section id="welcome">
       <div className="authArt">
         <Brand />
-        <div className="modelStage" ref={host} aria-hidden>
-          <div className="stack">
-            <i />
-            <i />
-            <i />
-          </div>
-        </div>
+        <Figure large />
         <div className="artCopy">
           <div className="kicker">Тренажёр SQL</div>
           <h1>
@@ -133,19 +121,22 @@ function Auth({ initial, close, enter, engine, choose, invite }) {
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          <div className="authSwitch">
-            {["Регистрация", "Вход"].map((t, i) => (
-              <button
-                key={t}
-                aria-pressed={sign === (i === 0)}
-                onClick={() => {
-                  tab(i === 0);
-                  setError("");
-                }}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="authTop">
+            <div className="authSwitch">
+              {["Регистрация", "Вход"].map((t, i) => (
+                <button
+                  key={t}
+                  aria-pressed={sign === (i === 0)}
+                  onClick={() => {
+                    tab(i === 0);
+                    setError("");
+                  }}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <SettingsButton open={settings} />
           </div>
           <h1>{sign ? "Создай профиль" : "С возвращением!"}</h1>
           <p id="subtitle">
@@ -214,6 +205,7 @@ function Auth({ initial, close, enter, engine, choose, invite }) {
               <ArrowRight />
             </button>
           </form>
+          {!sign && telegram && <Telegram mode="login" done={enter} />}
           <button id="guest" disabled={busy} onClick={close}>
             Продолжить без регистрации
           </button>
@@ -338,6 +330,14 @@ function Guide() {
   );
 }
 export default function Page() {
+  const [theme, setTheme] = useState("lagoon");
+  function applyPalette(id) {
+    const value = currentTheme(id);
+    document.documentElement.dataset.theme = value;
+    setTheme(value);
+    store("arena-theme", value);
+  }
+  const settings = () => dialog("settings");
   const [env, setEnv] = useState(null),
     [engine, setEngine] = useState("postgres"),
     [profile, setProfile] = useState({}),
@@ -386,6 +386,7 @@ export default function Page() {
       );
   }
   useEffect(() => {
+    applyPalette(load("arena-theme", "lagoon"));
     let closed = false;
     Promise.all([api("practice/engines"), api("account")])
       .then(([env, account]) => {
@@ -502,157 +503,191 @@ export default function Page() {
     <Sidebar mode={mode} index={index} done={done} close={() => dialog("")} />
   );
   return (
-    <MotionConfig reducedMotion="user">
-      {auth ? (
-        <Auth
-          initial={auth}
-          invite={code}
-          close={() => {
-            authorize("");
-            history.replaceState(null, "", location.pathname + location.hash);
-          }}
-          enter={enter}
-          engine={engine}
-          choose={choose}
-        />
-      ) : (
-        <div id="workspace">
-          <header>
-            <div className="wrap top">
-              <Brand />
-              <nav aria-label="Разделы">
-                {tabs.map(([id, text, Icon]) => (
-                  <a
-                    key={id}
-                    aria-current={id === mode ? "page" : undefined}
-                    href={"#" + id + (id === "games" ? "" : "/" + num(index))}
-                  >
-                    <Icon />
-                    {text}
-                    {mode === id && (
-                      <motion.span layoutId="page" className="activeLine" />
-                    )}
-                  </a>
-                ))}
-              </nav>
-              <div className="tools">
-                {!active && (
-                  <label className="picker">
-                    <span
-                      className={env.versions[engine] ? "dot" : "dot off"}
-                    />
-                    <select
-                      id="engine"
-                      value={engine}
-                      aria-label="Выбор базы"
-                      onChange={(e) => choose(e.target.value)}
+    <Theme.Provider value={theme}>
+      <MotionConfig reducedMotion="user">
+        {modal === "settings" && (
+          <Settings
+            close={() => dialog("")}
+            guide={auth ? null : () => dialog("guide")}
+            select={applyPalette}
+            profile={profile}
+            telegram={env.telegram_id}
+            update={setProfile}
+          />
+        )}
+        {auth ? (
+          <Auth
+            settings={settings}
+            telegram={env.telegram_id}
+            initial={auth}
+            invite={code}
+            close={() => {
+              authorize("");
+              history.replaceState(null, "", location.pathname + location.hash);
+            }}
+            enter={enter}
+            engine={engine}
+            choose={choose}
+          />
+        ) : (
+          <div id="workspace">
+            <header>
+              <div className="wrap top">
+                <Brand />
+                <nav aria-label="Разделы">
+                  {tabs.map(([id, text, Icon]) => (
+                    <a
+                      key={id}
+                      aria-current={id === mode ? "page" : undefined}
+                      href={"#" + id + (id === "games" ? "" : "/" + num(index))}
                     >
-                      {Object.entries(engines).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                          {!env.versions[k] ? " · офлайн" : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown />
-                  </label>
-                )}
-                <button
-                  className="help"
-                  aria-label="Как заниматься"
-                  onClick={() => dialog("guide")}
-                >
-                  <CircleHelp />
-                </button>
-                <button
-                  id="profile"
-                  onClick={() =>
-                    user ? dialog("profile") : authorize("login")
-                  }
-                >
-                  {user ? <User /> : <LogIn />}
-                  <span>{user || "Войти"}</span>
-                </button>
-              </div>
-            </div>
-          </header>
-          <div className={"wrap " + (active ? "gamesWrap" : "shell")}>
-            {!active && (
-              <>
-                <aside>{side}</aside>
-                <button className="mobileMenu" onClick={() => dialog("menu")}>
-                  <Menu />
-                  Все задания{" "}
-                  <small>
-                    {done.length} из {lessons.length} решено
-                  </small>
-                  <ChevronDown />
-                </button>
-              </>
-            )}
-            <motion.main
-              key={active ? "games" : mode + index + engine}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.26 }}
-            >
-              {active ? (
-                <Games
-                  key={code || "home"}
-                  {...{ code, user, login, engine, env, room, remember }}
-                />
-              ) : (
-                <Study
-                  {...{ mode, index, engine, user, env, done, login, complete }}
-                  draft={drafts[key]}
-                  revise={(text) => draft((d) => ({ ...d, [key]: text }))}
-                  chat={threads[key] || []}
-                  saveChat={(msg) => updateChat((t) => ({ ...t, [key]: msg }))}
-                />
-              )}
-            </motion.main>
-          </div>
-          {modal && (
-            <Modal close={() => dialog("")}>
-              {modal === "menu" ? (
-                side
-              ) : modal === "guide" ? (
-                <Guide />
-              ) : (
-                <>
-                  <h2>{user}</h2>
-                  <p>Решено по базам</p>
-                  {Object.entries(engines).map(([k, v]) => (
-                    <div className="profileRow" key={k}>
-                      {v} · {profile.progress[k]?.length || 0} из{" "}
-                      {lessons.length}
-                      <Meter
-                        value={profile.progress[k]?.length || 0}
-                        max={lessons.length}
-                      />
-                    </div>
+                      <Icon />
+                      {text}
+                      {mode === id && (
+                        <motion.span layoutId="page" className="activeLine" />
+                      )}
+                    </a>
                   ))}
+                </nav>
+                <div className="tools">
+                  {!active && (
+                    <label className="picker">
+                      <span
+                        className={env.versions[engine] ? "dot" : "dot off"}
+                      />
+                      <select
+                        id="engine"
+                        value={engine}
+                        aria-label="Выбор базы"
+                        onChange={(e) => choose(e.target.value)}
+                      >
+                        {Object.entries(engines).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                            {!env.versions[k] ? " · офлайн" : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown />
+                    </label>
+                  )}
                   <button
-                    className="secondary"
-                    onClick={async () => {
-                      try {
-                        await api("account/logout", {});
-                        enter({});
-                        location.hash = "task/01";
-                      } catch (e) {
-                        fail(e.message);
-                      }
-                    }}
+                    className="help"
+                    aria-label="Как заниматься"
+                    onClick={() => dialog("guide")}
                   >
-                    Выйти из профиля
+                    <CircleHelp />
                   </button>
-                  {error && <p>{error}</p>}
+                  <SettingsButton open={settings} />
+                  <button
+                    id="profile"
+                    aria-label={user ? "Профиль " + user : "Войти"}
+                    onClick={() =>
+                      user ? dialog("profile") : authorize("login")
+                    }
+                  >
+                    {user ? <User /> : <LogIn />}
+                    <span>{user || "Войти"}</span>
+                  </button>
+                </div>
+              </div>
+            </header>
+            <div className={"wrap " + (active ? "gamesWrap" : "shell")}>
+              {!active && (
+                <>
+                  <aside>{side}</aside>
+                  <button className="mobileMenu" onClick={() => dialog("menu")}>
+                    <Menu />
+                    Все задания{" "}
+                    <small>
+                      {done.length} из {lessons.length} решено
+                    </small>
+                    <ChevronDown />
+                  </button>
                 </>
               )}
-            </Modal>
-          )}
-        </div>
-      )}
-    </MotionConfig>
+              <motion.main
+                key={active ? "games" : mode + index + engine}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.26 }}
+              >
+                {active ? (
+                  <Games
+                    key={code || "home"}
+                    {...{ code, user, login, engine, env, room, remember }}
+                  />
+                ) : (
+                  <Study
+                    {...{
+                      mode,
+                      index,
+                      engine,
+                      user,
+                      env,
+                      done,
+                      login,
+                      complete,
+                    }}
+                    draft={drafts[key]}
+                    revise={(text) => draft((d) => ({ ...d, [key]: text }))}
+                    chat={threads[key] || []}
+                    saveChat={(msg) =>
+                      updateChat((t) => ({ ...t, [key]: msg }))
+                    }
+                  />
+                )}
+              </motion.main>
+            </div>
+            {modal && modal !== "settings" && (
+              <Modal close={() => dialog("")}>
+                {modal === "menu" ? (
+                  side
+                ) : modal === "guide" ? (
+                  <Guide />
+                ) : (
+                  <>
+                    <h2>{user}</h2>
+                    <p>Решено по базам</p>
+                    {Object.entries(engines).map(([k, v]) => (
+                      <div className="profileRow" key={k}>
+                        {v} · {profile.progress[k]?.length || 0} из{" "}
+                        {lessons.length}
+                        <Meter
+                          value={profile.progress[k]?.length || 0}
+                          max={lessons.length}
+                        />
+                      </div>
+                    ))}
+                    <button
+                      className="secondary"
+                      style={{ marginRight: 8, marginBottom: 8 }}
+                      onClick={settings}
+                    >
+                      Настройки
+                    </button>
+                    <button
+                      className="secondary"
+                      onClick={async () => {
+                        try {
+                          await api("account/logout", {});
+                          enter({});
+                          location.hash = "task/01";
+                        } catch (e) {
+                          fail(e.message);
+                        }
+                      }}
+                    >
+                      Выйти из профиля
+                    </button>
+                    {error && <p>{error}</p>}
+                  </>
+                )}
+              </Modal>
+            )}
+          </div>
+        )}
+      </MotionConfig>
+    </Theme.Provider>
   );
 }

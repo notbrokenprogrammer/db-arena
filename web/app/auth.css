@@ -9,14 +9,14 @@ body.boot {
   display: grid;
   grid-template-columns: 1.04fr 1fr;
   min-height: 100svh;
-  background: #fff;
+  background: var(--panel);
 }
 .authArt {
   background: radial-gradient(
     ellipse at 50% 40%,
-    #4b3baf 0%,
-    #25205c 42%,
-    #13112f 82%
+    var(--tint) 0%,
+    var(--depth) 42%,
+    var(--deep) 82%
   );
   position: relative;
   overflow: hidden;
@@ -43,7 +43,7 @@ body.boot {
 }
 .authArt:after {
   background:
-    radial-gradient(ellipse at 5% 85%, #6750f94a, transparent 46%),
+    radial-gradient(ellipse at 5% 85%, var(--shadow), transparent 46%),
     radial-gradient(ellipse at 100% 0%, #66e0f128, transparent 45%);
 }
 .authArt .brand {
@@ -60,45 +60,7 @@ body.boot {
   min-height: 360px;
   flex: 1;
   margin: 40px 0 -12px;
-  cursor: grab;
-}
-.modelStage canvas,
-.stack {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.modelStage:has(canvas) .stack {
-  display: none;
-}
-.stack {
-  display: grid;
-  place-items: center;
-  transform: rotate(-12deg);
-}
-.stack i {
-  position: absolute;
-  top: 30%;
-  width: 45%;
-  max-width: 290px;
-  aspect-ratio: 2.65;
-  border-radius: 50%;
-  background: linear-gradient(155deg, #d9e7ff, #8a69ff 70%);
-  box-shadow:
-    0 12px 0 #6455ff,
-    0 29px 0 #4844c3,
-    0 34px 0 #8eebff,
-    0 36px 80px #8e83ff80;
-  z-index: 3;
-}
-.stack i:nth-child(2) {
-  top: 44%;
-  z-index: 2;
-}
-.stack i:nth-child(3) {
-  top: 58%;
-  z-index: 1;
+  cursor: default;
 }
 .artCopy {
   padding: 0 8% clamp(34px, 7vh, 80px);
@@ -106,7 +68,7 @@ body.boot {
   z-index: 1;
 }
 .kicker {
-  color: #98f1df;
+  color: var(--light);
   font-size: 12px;
   letter-spacing: 1.7px;
   font-weight: 650;
@@ -120,7 +82,7 @@ body.boot {
 }
 .artCopy p {
   font-size: 17px;
-  color: #d4d6ff;
+  color: #deecf8;
   max-width: 440px;
   margin: 0;
 }
@@ -140,22 +102,22 @@ body.boot {
   gap: 6px;
 }
 .authSwitch {
-  background: #f1f3f9;
+  background: var(--bg);
   padding: 5px;
   border-radius: 13px;
   width: 100%;
-  margin-bottom: 34px;
+  min-width: 0;
 }
 .authSwitch button {
   flex: 1;
   justify-content: center;
   padding: 9px 16px;
-  color: #62718b;
+  color: var(--muted);
   border-radius: 9px;
 }
 .authSwitch button[aria-pressed="true"] {
   color: var(--ink);
-  background: white;
+  background: var(--panel);
   box-shadow: 0 2px 6px #232b5220;
 }
 .accountBody h1 {
@@ -164,19 +126,19 @@ body.boot {
 }
 #subtitle {
   margin: 0 0 26px;
-  color: #64718a;
+  color: var(--muted);
   max-width: 375px;
 }
 #accountForm label,
 #accountForm legend {
   display: block;
-  color: #273455;
+  color: var(--text);
   font-weight: 650;
   font-size: 14px;
   padding: 0 0 7px;
 }
 #accountForm input {
-  border: 1px solid #d6dcec;
+  border: 1px solid var(--line);
   border-radius: 11px;
   width: 100%;
   padding: 13px 15px;
@@ -185,7 +147,7 @@ body.boot {
 }
 #accountForm input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #5344ff15;
+  box-shadow: 0 0 0 3px var(--shadow);
 }
 #accountForm input::placeholder {
   color: #8691a9;
@@ -213,7 +175,7 @@ body.boot {
   font-size: 14px;
   justify-content: center;
   flex: 1;
-  border: 1px solid #dce1ec;
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px 6px;
   gap: 6px;
@@ -222,14 +184,14 @@ body.boot {
   flex: 1.3;
 }
 #choices button svg {
-  color: #7889a1;
+  color: var(--muted);
 }
 #choices button[aria-pressed="true"],
 #examples button[aria-pressed="true"] {
-  border-color: #5b4cec;
+  border-color: var(--accent);
   color: var(--accent);
-  background: #f1efff;
-  box-shadow: inset 0 0 0 0.5px #5b4cec;
+  background: var(--soft);
+  box-shadow: inset 0 0 0 0.5px var(--accent);
 }
 #choices button[aria-pressed="true"] svg {
   color: inherit;
@@ -241,7 +203,7 @@ body.boot {
 }
 #authError {
   font-size: 14px;
-  color: #af3022;
+  color: var(--error);
 }
 .primary,
 #guest {
@@ -255,20 +217,20 @@ body.boot {
 }
 .primary {
   color: white;
-  background: #5345eb;
-  box-shadow: 0 6px 16px #4739d920;
+  background: var(--button);
+  box-shadow: 0 6px 16px var(--shadow);
   margin-top: 8px;
 }
 .primary:hover {
-  background: #4231dd;
+  background: var(--hover);
   color: white;
 }
 #guest {
-  color: #4b5980;
+  color: var(--muted);
   margin-top: 8px;
 }
 #guest:hover {
-  background: #f6f7fc;
+  background: var(--bg);
 }
 @media (max-width: 980px) {
   #welcome {
@@ -306,7 +268,7 @@ body.boot {
     left: 22px;
     font-size: 19px;
   }
-  .authArt img {
+  .authArt .brandIcon {
     width: 27px;
   }
   .artCopy {
@@ -335,7 +297,7 @@ body.boot {
     display: flex;
     justify-content: center;
   }
-  .authSwitch {
+  .authTop {
     margin-bottom: 20px;
   }
   .accountBody h1 {

@@ -38,6 +38,8 @@ def connection():
         CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY, display TEXT, salt BLOB, verifier BLOB, engine TEXT);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, login TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS ai_usage(day INTEGER, login TEXT, hits INTEGER, PRIMARY KEY(day,login));
+        CREATE TABLE IF NOT EXISTS telegram_links(login TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE);
+        CREATE TABLE IF NOT EXISTS telegram_challenges(nonce TEXT PRIMARY KEY, session TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, creator TEXT, state TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS progress(login TEXT, engine TEXT, lesson TEXT, PRIMARY KEY(login, engine,lesson));
         """)
@@ -101,7 +103,12 @@ def summary(db, login):
         "SELECT engine,lesson FROM progress WHERE login=?", (login,)
     ):
         progress.setdefault(e, []).append(key)
-    return dict(user=display, engine=engine, progress=progress)
+    linked = db.execute(
+        "SELECT 1 FROM telegram_links WHERE login=?", (login,)
+    ).fetchone()
+    return dict(
+        user=display, engine=engine, progress=progress, telegram_linked=bool(linked)
+    )
 
 
 @router.get("")
@@ -177,23 +184,27 @@ def account(
                     ) from exc
             elif not row or not hmac.compare_digest(key, row[1]):
                 raise HTTPException(401, "Проверь логин и пароль.")
-            token = secrets.token_urlsafe(32)
-            db.execute(
-                "DELETE FROM sessions WHERE expires<=? OR token=?",
-                (time.time(), digest(request.cookies.get(COOKIE, ""))),
-            )
-            db.execute(
-                "INSERT INTO sessions VALUES (?,?,?)",
-                (digest(token), login, int(time.time()) + TTL),
-            )
-            response.set_cookie(
-                COOKIE,
-                token,
-                max_age=TTL,
-                httponly=True,
-                samesite="strict",
-                secure=public() or request.url.scheme == "https",
-            )
-            return summary(db, login)
+            return start_session(db, login, request, response)
     finally:
         slots.release()
+
+
+def start_session(db, login, request, response):
+    token = secrets.token_urlsafe(32)
+    db.execute(
+        "DELETE FROM sessions WHERE expires<=? OR token=?",
+        (time.time(), digest(request.cookies.get(COOKIE, ""))),
+    )
+    db.execute(
+        "INSERT INTO sessions VALUES (?,?,?)",
+        (digest(token), login, int(time.time()) + TTL),
+    )
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=TTL,
+        httponly=True,
+        samesite="strict",
+        secure=public() or request.url.scheme == "https",
+    )
+    return summary(db, login)

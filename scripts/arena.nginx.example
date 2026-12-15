@@ -1,5 +1,6 @@
 map $uri $arena_auth_ip {
     default "";
+    ~^/api/telegram/ $binary_remote_addr;
     ~^/api/account/(signup|login) $binary_remote_addr;
 }
 map $uri $arena_api_ip {

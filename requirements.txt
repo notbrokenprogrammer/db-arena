@@ -5,3 +5,4 @@ uvicorn==0.40.0
 python-dotenv==1.2.1
 pglast==7.25
 PyMySQL==1.1.2
+PyJWT[crypto]==2.15.1
