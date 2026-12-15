@@ -1831,3 +1831,6 @@ details[open] summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.learn-link {font-weight:600; color:var(--purple);text-decoration:none;white-space:nowrap}
+@media(max-width:1040px){nav{gap:14px}.tools .tag{display:none}}
+@media(max-width:470px){nav{font-size:12px;gap:12px;justify-content:space-between}nav button i{display:none}}

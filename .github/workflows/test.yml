@@ -27,5 +27,5 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: ruff check arena tests && ruff format --check arena tests
       - run: python -m pytest -q
-      - run: node --check docs/lesson.js && node --check docs/arena.js && node --check docs/data.js && node --check docs/tasks.js
+      - run: node --check docs/lesson.js && node --check docs/arena.js && node --check docs/data.js && node --check docs/tasks.js && node --check docs/practice.js
       - run: docker compose config --quiet

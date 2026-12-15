@@ -8,11 +8,11 @@ import httpx
 import psycopg
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import mentor
+from . import mentor, practice
 from .engine import experiment
 from .mentor import Experiment, Question
 
@@ -137,6 +137,29 @@ def challenge(index: int):
     if not database_ready():
         raise HTTPException(503, "Учебная база недоступна")
     return with_ai(lambda: mentor.generate(tasks[index], execute))
+
+
+@app.get("/")
+def home():
+    return FileResponse(WEB / "practice.html")
+
+
+practice_slots = BoundedSemaphore(4)
+
+
+@app.post("/api/practice")
+def practice_run(q: practice.Attempt):
+    if not practice_slots.acquire(blocking=False):
+        raise HTTPException(429, "Все места заняты, попробуй через несколько секунд.")
+    try:
+        return practice.check(q)
+    finally:
+        practice_slots.release()
+
+
+@app.post("/api/practice/coach")
+def practice_coach(q: practice.Ask):
+    return with_ai(lambda: practice.help_sql(q))
 
 
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DB Arena · Основы SQL</title>
+    <link rel="icon" href="assets/logo.svg" />
+    <link rel="stylesheet" href="practice.css" />
+    <script src="practice.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="practice.html"
+          ><img src="assets/logo.svg" alt="" width="34" />DB Arena</a
+        >
+        <nav>
+          <a class="current" href="practice.html">Основы SQL</a
+          ><a href="index.html">Транзакции</a>
+        </nav>
+        <span id="status">Проверяем подключение…</span>
+        <button id="help">Как заниматься</button>
+      </div>
+    </header>
+    <div class="wrap shell">
+      <aside>
+        <div class="progress">
+          <div><strong>Мой курс</strong><span id="count"></span></div>
+          <progress id="progress" max="10" value="0"></progress>
+        </div>
+        <details id="menu" open>
+          <summary>Все задания</summary>
+          <div id="list"></div>
+        </details>
+      </aside>
+      <main id="stage"><p>Загружаем курс…</p></main>
+    </div>
+    <dialog id="guide">
+      <form method="dialog"><button aria-label="Закрыть">×</button></form>
+      <h2>Как заниматься</h2>
+      <p>
+        SQL — язык, на котором ты обращаешься к базе данных. Здесь запросы
+        выполняет PostgreSQL. В этом курсе ты составишь списки для школьного
+        фестиваля.
+      </p>
+      <ol>
+        <li>
+          Прочитай задачу. Посмотри, какие данные лежат в таблице. Один столбец
+          хранит один вид данных, например имя.
+        </li>
+        <li>
+          Разбери пример и измени запрос в редакторе. Можно стереть его и
+          написать свой.
+        </li>
+        <li>
+          Нажми «Проверить» или Ctrl / ⌘ + Enter. Сравни результат с заданием.
+          Нажми на предложенную замену, если хочешь её применить.
+        </li>
+        <li>
+          Застрял? Открой подсказку или задай конкретный вопрос Qwen. После
+          успешной проверки переходи дальше.
+        </li>
+      </ol>
+      <p>
+        Доступны один SELECT или INSERT за попытку, простые сравнения,
+        сортировка и соединение двух таблиц. Каждая проверка начинается с
+        исходных данных. Прогресс хранится в этом браузере.
+      </p>
+    </dialog>
+  </body>
+</html>
