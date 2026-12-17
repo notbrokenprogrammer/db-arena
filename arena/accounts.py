@@ -12,6 +12,7 @@ from contextlib import contextmanager, closing
 from threading import BoundedSemaphore
 from typing import Literal
 
+from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,6 +36,7 @@ def connection():
     with closing(sqlite3.connect(directory / "profiles.sqlite", timeout=4)) as db, db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users(login TEXT PRIMARY KEY, display TEXT, salt BLOB, verifier BLOB, engine TEXT);
+        CREATE TABLE IF NOT EXISTS email_links(address_key TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, login TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS ai_usage(day INTEGER, login TEXT, hits INTEGER, PRIMARY KEY(day,login));
         CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, creator TEXT, state TEXT NOT NULL, expires INTEGER NOT NULL);
@@ -59,7 +61,7 @@ def connection():
 
 class Credentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str = Field(max_length=32)
+    name: str = Field(max_length=320)
     password: str = Field(max_length=128)
     engine: Engine = "postgres"
 
@@ -94,6 +96,42 @@ def password_matches(row, password):
 
 def signup_limit(request):
     guard.throttle(request, ("signup", 8, 3600), ("signup-day", 16, 86400))
+
+
+def new_player(db, engine, salt=None, key=None):
+    """Keep email and Telegram identifiers out of public names and game state."""
+    while True:
+        display = "Игрок-" + secrets.token_hex(4)
+        login = display.casefold()
+        if db.execute(
+            "INSERT OR IGNORE INTO users VALUES (?,?,?,?,?)",
+            (login, display, salt, key, engine),
+        ).rowcount:
+            return login
+
+
+def identifier(name):
+    if "@" in name:
+        try:
+            address = validate_email(name, check_deliverability=False).normalized
+        except EmailNotValidError as exc:
+            raise HTTPException(
+                422, "Проверь адрес почты. Пример адреса — name@example.com."
+            ) from exc
+        # A private login alias only. Never treat it as verified mailbox ownership.
+        with connection() as db:
+            address_key = guard.opaque(db, "email:" + address.casefold())
+            row = db.execute(
+                "SELECT login FROM email_links WHERE address_key=?", (address_key,)
+            ).fetchone()
+        return (row[0] if row else None), address_key
+    if not re.fullmatch(r"[а-яёА-ЯЁa-zA-Z0-9._-]{3,24}", name):
+        raise HTTPException(
+            422,
+            "Введи почту или логин из 3–24 символов без пробелов. "
+            "Подойдут русские и английские буквы, цифры, точка, дефис и подчёркивание.",
+        )
+    return name.casefold(), None
 
 
 def summary(db, login):
@@ -156,39 +194,46 @@ def account(
     response: Response,
 ):
     name = data.name.strip()
-    if not re.fullmatch(r"[а-яёА-ЯЁa-zA-Z0-9._-]{3,24}", name):
-        raise HTTPException(
-            422,
-            "Введи от 3 до 24 букв или цифр. Можно использовать точку, дефис и подчёркивание.",
-        )
+    login, address_key = identifier(name)
     if len(data.password) < 8 or not data.password.strip():
         raise HTTPException(422, "Используй пароль длиной от 8 до 128 символов.")
-    login = name.casefold()
     if mode == "signup":
         signup_limit(request)
     else:
-        guard.throttle(request, ("login", 20, 300), ("login-name", 10, 300, login))
+        guard.throttle(
+            request, ("login", 20, 300), ("login-name", 10, 300, login or address_key)
+        )
     if not slots.acquire(False):
         raise HTTPException(429, "Повтори вход через несколько секунд.")
     try:
         with connection() as db:
-            row = db.execute(
-                "SELECT salt,verifier FROM users WHERE login=?", (login,)
-            ).fetchone()
             if mode == "signup":
                 salt = secrets.token_bytes(16)
                 key = password_key(data.password, salt)
                 try:
-                    db.execute(
-                        "INSERT INTO users VALUES(?,?,?,?,?)",
-                        (login, name, salt, key, data.engine),
-                    )
+                    if address_key:
+                        login = new_player(db, data.engine, salt, key)
+                        db.execute(
+                            "INSERT INTO email_links VALUES(?,?)", (address_key, login)
+                        )
+                    else:
+                        db.execute(
+                            "INSERT INTO users VALUES(?,?,?,?,?)",
+                            (login, name, salt, key, data.engine),
+                        )
                 except sqlite3.IntegrityError as exc:
                     raise HTTPException(
-                        409, "Этот логин занят. Выбери другой или войди."
+                        409,
+                        "Эта почта уже используется. Войди с паролем или выбери другой адрес."
+                        if address_key
+                        else "Этот логин занят. Выбери другой или войди.",
                     ) from exc
-            elif not password_matches(row, data.password):
-                raise HTTPException(401, "Проверь логин и пароль.")
+            else:
+                row = db.execute(
+                    "SELECT salt,verifier FROM users WHERE login=?", (login,)
+                ).fetchone()
+                if not password_matches(row, data.password):
+                    raise HTTPException(401, "Проверь данные для входа и пароль.")
             return start_session(db, login, request, response)
     finally:
         slots.release()

@@ -386,7 +386,7 @@ export default function Games({
         <div className="panel centered">
           <h2>{code ? "Приглашение в игру " + code : "Сыграй с друзьями"}</h2>
           <p>
-            Для игры нужен профиль. Соперники увидят только твой логин и
+            Для игры нужен профиль. Соперники увидят только твой псевдоним и
             результат.
           </p>
           <button className="cta" onClick={login}>

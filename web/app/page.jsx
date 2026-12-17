@@ -88,7 +88,7 @@ function Auth({
     try {
       enter(
         await api(sign ? "account/signup" : "account/login", {
-          name: data.get("name"),
+          name: data.get("name").trim(),
           password: data.get("password"),
           engine,
         }),
@@ -144,9 +144,9 @@ function Auth({
             {invite
               ? "Войди или зарегистрируйся для игры " +
                 invite +
-                ". Другие участники увидят твой логин."
+                ". Другие участники увидят только псевдоним и результат."
               : sign
-                ? "Используй псевдоним. Прогресс сохранится в профиле."
+                ? "Введи почту или придумай логин. Прогресс сохранится в профиле."
                 : "Продолжай с того места, где остановился."}
           </p>
           {telegram && (
@@ -166,16 +166,28 @@ function Auth({
             </div>
           )}
           <form id="accountForm" onSubmit={send}>
-            <label htmlFor="loginName">Логин</label>
+            <label htmlFor="loginName">Логин или почта</label>
             <input
               id="loginName"
               name="name"
               minLength={3}
-              maxLength={24}
+              maxLength={320}
               autoComplete="username"
-              placeholder="Например, space_cadet"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              inputMode="email"
+              placeholder="name@example.com или mirik_27"
+              aria-describedby={sign ? "identityHint" : undefined}
+              onChange={() => setError("")}
               required
             />
+            {sign && (
+              <small id="identityHint">
+                При регистрации по почте мы создадим игровой псевдоним.
+                Другие игроки не увидят адрес.
+              </small>
+            )}
             <label htmlFor="secret">Пароль</label>
             <div className="pw">
               <input

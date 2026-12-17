@@ -272,14 +272,7 @@ def finish(data: Ticket, request: Request, response: Response):
                     403, "Сначала войди по паролю и привяжи Telegram в настройках."
                 )
             # Never match by Telegram display name, phone, or local username.
-            while True:
-                display = "Игрок-" + secrets.token_hex(4)
-                linked = display.casefold()
-                if db.execute(
-                    "INSERT OR IGNORE INTO users VALUES (?,?,NULL,NULL,?)",
-                    (linked, display, data.engine),
-                ).rowcount:
-                    break
+            linked = accounts.new_player(db, data.engine)
             db.execute("INSERT INTO telegram_links VALUES(?,?)", (linked, subject))
         return accounts.start_session(db, linked, request, response)
 

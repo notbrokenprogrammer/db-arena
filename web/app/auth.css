@@ -152,6 +152,12 @@ body.boot {
 #accountForm input::placeholder {
   color: #8691a9;
 }
+#identityHint {
+  display: block;
+  margin: -11px 0 16px;
+  color: var(--muted);
+  line-height: 1.4;
+}
 #accountForm #secret {
   padding-right: 90px;
 }
